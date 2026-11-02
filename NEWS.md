@@ -1,3 +1,7 @@
+# lisaR 1.0.3 (2026-10-30)
+
+- Bug fixes.
+
 # lisaR 1.0.2 (2026-10-29)
 
 - Bug fixes.

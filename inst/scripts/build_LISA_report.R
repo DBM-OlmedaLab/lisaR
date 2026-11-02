@@ -3515,11 +3515,12 @@ main <- function() {
     if (standard_report) "Standard LISA report with complete scientific tables, category summaries and member-gene-set figures. Optional expanded products have not been created." else "Full LISA report with the complete scientific tables and every applicable expanded product.",
     ' Start with the top category table, then open the collection pages for figures and source tables.</p></section>',
     notice_html(
-      "info", "Portable report surface",
+      "info", "Sharing this report",
       paste0(
-        "The complete run remains the canonical private provenance record. ",
-        "Share only the files named in shareable_report_manifest.tsv; other ",
-        "run folders and receipts are not part of this portable report."
+        "To open this report on another computer, create a portable copy with ",
+        "lisaR::export_lisa_report() and extract the whole ZIP before opening ",
+        "report_index.html. Copying this run folder directly does not work on ",
+        "Windows, because some file paths are too long."
       )
     ),
     report_kegg_maps_notice(project_dir),

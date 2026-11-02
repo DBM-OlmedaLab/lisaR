@@ -19,7 +19,7 @@ not send your data to a cloud-hosted LLM.
 
 ## Latest release
 
-[lisaR 1.0.2](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.0.2): bug fixes.
+[lisaR 1.0.3](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.0.3): bug fixes.
 
 ## Install lisaR
 
@@ -28,7 +28,7 @@ You need **R 4.1 or later**. Run this in R or RStudio:
 ```r
 install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgsea", update = FALSE, ask = FALSE)
-remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.0.2", upgrade = "never",
+remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.0.3", upgrade = "never",
                         build_vignettes = FALSE)
 ```
 
@@ -95,7 +95,22 @@ a category significance test.
 </a>
 
 The report includes PNG and SVG figures, source tables and R recipes.
-Keep the whole output folder when sharing it with a colleague.
+
+## Share the report
+
+To open the report on another computer, create a portable copy:
+
+```r
+export_lisa_report(result$output_dir, file.path(root, "riaz-on-share"),
+                   name = "Riaz_ON_LISA")
+```
+
+This writes `riaz-on-share/Riaz_ON_LISA.zip`. Extract the whole archive
+(Windows: right-click, **Extract All**) and open `report_index.html`. The
+export keeps every path short enough for Windows, rewrites the links to match
+and checks them all; a page opened inside the ZIP without extracting shows a
+red warning instead of broken links. Do not copy the raw run folder instead:
+some of its file paths are too long for Windows.
 
 ## Continue with your own data
 

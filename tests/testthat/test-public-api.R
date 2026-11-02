@@ -15,7 +15,8 @@ test_that("the release exposes only the investigator-facing API", {
       "lisa_explore_pump", "lisa_explore_configure_kegg",
       "lisa_explore_prepare_kegg_index",
       "lisa_explore_prepare_contrast_products", "explore_lisa_run",
-      "add_lisa_category_inference", "refresh_lisa_support_grades")
+      "add_lisa_category_inference", "refresh_lisa_support_grades",
+      "export_lisa_report")
   )
 })
 

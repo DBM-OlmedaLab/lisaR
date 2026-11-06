@@ -23,7 +23,7 @@ lisa_pipeline_plan <- function(
   contrast_index <- validate_lisa_contrast_index(contrast_index, de_index = de_index)
   registry <- lisa_collection_registry(collections)
   if (!isTRUE(run_hallmarks)) registry <- registry[registry$analysis_collection != "HALLMARKS", , drop = FALSE]
-  registry$run_ora <- registry$run_ora & isTRUE(run_ora)
+  registry$run_ora <- registry$run_ora & (isTRUE(run_ora) || ("run_ora" %in% names(de_index) && any(de_index$run_ora)))
 
   has_full_collections <- any(registry$post_lisa_profile == "full")
   has_hallmarks <- any(registry$analysis_collection == "HALLMARKS")
@@ -185,6 +185,7 @@ lisa_expected_artifacts <- function(
   )
   for (i in seq_len(nrow(de_index))) {
     analysis_id <- as.character(de_index$analysis_id[[i]])
+    analysis_ora <- lisa_analysis_ora(de_index[i, , drop = FALSE], run_ora)
     analysis_file_id <- safe_file_label(analysis_id)
     for (j in seq_len(nrow(registry))) {
       collection <- as.character(registry$analysis_collection[[j]])
@@ -280,7 +281,7 @@ lisa_expected_artifacts <- function(
         isTRUE(capability$run_ora[[1L]])
       ora_expectation <- if (!ora_supported) {
         "not_applicable"
-      } else if (isTRUE(run_ora)) {
+      } else if (isTRUE(analysis_ora)) {
         "required"
       } else {
         "optional"
@@ -322,10 +323,10 @@ lisa_expected_artifacts <- function(
         } else {
           character()
         },
-        policy = paste0("run_ora=", tolower(as.character(isTRUE(run_ora)))),
+        policy = paste0("run_ora=", tolower(as.character(isTRUE(analysis_ora)))),
         reason = if (!ora_supported) {
           "ORA is not applicable to this collection registry entry."
-        } else if (isTRUE(run_ora)) {
+        } else if (isTRUE(analysis_ora)) {
           "ORA was explicitly requested and all tested, selected and LISA tables are required."
         } else {
           "ORA is supported but was not requested."
@@ -793,7 +794,7 @@ run_lisa_pipeline <- function(
   contrast_index_valid <- validate_lisa_contrast_index(contrast_index, de_index = de_index_valid)
   registry <- lisa_collection_registry(collections)
   if (!isTRUE(run_hallmarks)) registry <- registry[registry$analysis_collection != "HALLMARKS", , drop = FALSE]
-  registry$run_ora <- registry$run_ora & isTRUE(run_ora)
+  registry$run_ora <- registry$run_ora & (isTRUE(run_ora) || ("run_ora" %in% names(de_index_valid) && any(de_index_valid$run_ora)))
   plan <- lisa_pipeline_plan(
     de_index_valid,
     contrast_index_valid,
@@ -857,6 +858,9 @@ run_lisa_pipeline <- function(
     ),
     stringsAsFactors = FALSE
   )
+  if ("profile" %in% names(de_index_valid)) {
+    metadata <- rbind(metadata, lisa_analysis_metadata(de_index_valid))
+  }
   write_lisa_tsv(metadata, file.path(output_dir, "lisa_pipeline_metadata.tsv"))
 
   if (!isTRUE(dry_run)) {
@@ -1060,6 +1064,8 @@ run_lisa_pipeline_single_de <- function(de_index, registry, base_dir, output_dir
     i <- tasks$de_index_row[[task_index]]
     j <- tasks$registry_row[[task_index]]
     de_row <- de_index[i, , drop = FALSE]
+    task_registry <- registry[j, , drop = FALSE]
+    task_registry$run_ora <- task_registry$run_ora & lisa_analysis_ora(de_row, TRUE)
     analysis_id <- de_row$analysis_id[[1]]
     de_path <- lisa_norm_path(de_row$de_path[[1]], base_dir)
     collection <- registry$analysis_collection[[j]]
@@ -1089,8 +1095,8 @@ run_lisa_pipeline_single_de <- function(de_index, registry, base_dir, output_dir
         category_map_path = category_map_path,
         universes = collection,
         gsea_padj_cutoff = gsea_padj_cutoff,
-        run_ora = isTRUE(registry$run_ora[[j]]),
-        plots = lisa_plots_for_collection(registry[j, , drop = FALSE], report_mode = report_mode,
+        run_ora = isTRUE(task_registry$run_ora[[1L]]),
+        plots = lisa_plots_for_collection(task_registry, report_mode = report_mode,
           category_evidence = category_evidence),
         export_formats = export_formats,
         plot_formats = plot_formats,

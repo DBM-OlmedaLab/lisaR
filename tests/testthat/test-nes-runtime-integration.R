@@ -170,3 +170,20 @@ test_that("summary-only contrasts record missing distributions without inventing
   expect_false(dir.exists(file.path(out, "plots", "category_nes")))
   expect_true(file.exists(paste0(got$manifest$plot_stem[[1L]], ".png")))
 })
+
+
+test_that("NES fixture permits a present counterpart with zero evaluable sets", {
+  fixture <- nes_runtime_fixture()
+  present_a <- fixture$a$summary
+  i <- present_a$category_id == "ONLY_B"
+  present_a$n_genesets_evaluable[i] <- 0L
+  present_a$mean_NES_contextual[i] <- NA_real_
+  observed <- lisaR:::build_lisa_contrast_summary(present_a, fixture$b$summary,
+    "A", "B", "GOBP-C2", include_missing_categories = TRUE,
+    direction_epsilon = 0, gsea_padj_cutoff = .05)
+  row <- observed[observed$category_id == "ONLY_B", ]
+  expect_identical(row$endpoint_source_A, "context_unavailable")
+  expect_identical(row$direction_class, "context_unavailable")
+  expect_true(is.na(row$display_mean_NES_A))
+  expect_true(is.na(row$delta_mean_NES))
+})

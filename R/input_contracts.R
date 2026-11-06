@@ -52,7 +52,7 @@ lisa_config_allowed_keys <- function(section) {
     ),
     tie_breaker = "column",
     analysis = c(
-      "analysis_id", "de_path", "species", "label", "comparison",
+      "profile", "run_ora", "analysis_id", "de_path", "species", "label", "comparison",
       "positive_direction", "model_note", "symbol_col", "rank_col",
       "logfc_col", "pvalue_col", "padj_col", "gene_id_col", "msigdb_mode",
       "term2gene_target_species", "matrix_path", "expression_matrix_path",
@@ -859,4 +859,99 @@ lisa_product_applicability <- function(evidence, run_gene_level = TRUE, run_kegg
   rows$reason <- ifelse(rows$status == "enabled", paste0("evidence_mode=", evidence$mode, " satisfies product evidence requirement"),
     ifelse(rows$status == "disabled", "disabled by configuration", paste0("requires evidence_mode=", rows$required_evidence, "; received ", evidence$mode)))
   rows
+}
+
+# Effective per-analysis options. Inheritance never changes scientific statistics.
+lisa_effective_analysis_options <- function(index, profile, run_ora) {
+  for (key in c("profile", "run_ora")) {
+    default <- if (key == "profile") profile else run_ora
+    if (!key %in% names(index)) index[[key]] <- rep(default, nrow(index))
+    missing <- is.na(index[[key]]) | index[[key]] == ""
+    index[[key]][missing] <- default
+    if (key == "run_ora" && is.character(index[[key]])) {
+      if (any(!index[[key]] %in% c("TRUE", "FALSE")))
+        lisa_config_bool(index[[key]][[which(!index[[key]] %in% c("TRUE", "FALSE"))[[1L]]]], "single_de.run_ora")
+      index[[key]] <- index[[key]] == "TRUE"
+    }
+    for (i in seq_len(nrow(index))) {
+      field <- sprintf("single_de[%d].%s", i, key)
+      value <- index[[key]][[i]]
+      if (key == "run_ora") {
+        index[[key]][[i]] <- lisa_config_bool(value, field)
+      } else {
+        allowed <- c("transcriptomic/genomic", "global proteomic", "targeted", "custom")
+        if (!is.character(value) || length(value) != 1L || !value %in% allowed)
+          lisa_structural_error("LISA-CONFIG-002", field, value,
+            "unsupported scientific profile", paste(allowed, collapse = ", "),
+            "Declare the profile appropriate to this analysis.")
+      }
+    }
+  }
+  index
+}
+
+lisa_analysis_ora <- function(row, default = FALSE) {
+  if ("run_ora" %in% names(row)) isTRUE(row$run_ora[[1L]]) else isTRUE(default)
+}
+
+lisa_analysis_metadata <- function(index) {
+  do.call(rbind, lapply(seq_len(nrow(index)), function(i) data.frame(
+    key = paste0("analysis.", index$analysis_id[[i]], c(".profile", ".run_ora")),
+    value = c(index$profile[[i]], as.character(index$run_ora[[i]])),
+    stringsAsFactors = FALSE)))
+}
+
+# One shared bundle, independently checked for every requested modality.
+lisa_resolve_analysis_resources <- function(pipeline, index, species,
+                                            stop_on_error = TRUE, ...) {
+  profiles <- unique(index$profile)
+  checks <- lapply(profiles, function(profile) {
+    selected <- pipeline
+    selected$profile <- profile
+    owners <- paste(index$analysis_id[index$profile == profile], collapse = ", ")
+    result <- tryCatch(lisa_resolve_pipeline_resources(selected, species,
+      stop_on_error = stop_on_error, ...), error = function(e)
+        stop(conditionMessage(e), " [analyses: ", owners, "; profile: ", profile, "]", call. = FALSE))
+    result$status$checked_profile <- profile
+    result$status$analyses <- owners
+    bad <- !result$status$ready
+    result$status$message[bad] <- paste0(result$status$message[bad],
+      " [analyses: ", owners, "; profile: ", profile, "]")
+    result
+  })
+  status <- do.call(rbind, lapply(checks, `[[`, "status"))
+  ready <- all(vapply(checks, `[[`, logical(1), "ready"))
+  if (ready && length(checks) > 1L) {
+    identity <- function(x) x$status[, c("config_key", "resource_id", "sha256"), drop = FALSE]
+    same <- vapply(checks, function(x) identical(identity(x), identity(checks[[1L]])), logical(1))
+    if (!all(same)) {
+      message <- paste0("LISA-RESOURCE-031 analyses ", paste(paste0(index$analysis_id,
+        " (", index$profile, ")"), collapse = ", "),
+        " resolve different dictionary bundles; categories would not be comparable.")
+      if (isTRUE(stop_on_error)) stop(message, call. = FALSE)
+      status$ready <- FALSE; status$status <- "not_ready"; status$message <- message
+      ready <- FALSE
+    }
+  }
+  result <- checks[[1L]]
+  result$status <- status
+  result$ready <- ready
+  result
+}
+
+# Descriptive report context only: never subsets either analysis.
+lisa_contrast_modality <- function(row, index) {
+  if (!"profile" %in% names(index)) return("")
+  a <- index[match(row$analysis_a[[1L]], index$analysis_id), , drop = FALSE]
+  b <- index[match(row$analysis_b[[1L]], index$analysis_id), , drop = FALSE]
+  if (identical(a$profile, b$profile)) return("")
+  genes <- function(x) {
+    data <- read_lisa_tsv(x$de_path[[1L]])
+    key <- if ("symbol_col" %in% names(x) && !is.na(x$symbol_col[[1L]]) &&
+      nzchar(x$symbol_col[[1L]])) x$symbol_col[[1L]] else "symbol"
+    unique(as.character(data[[key]]))
+  }
+  n <- length(intersect(genes(a), genes(b)))
+  paste0("A: ", a$profile, "; B: ", b$profile, ". Shared genes: ", n,
+    ". Cross-modality comparison: ranking metrics differ between layers; category profiles are compared descriptively.")
 }

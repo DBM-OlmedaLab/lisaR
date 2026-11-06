@@ -2141,7 +2141,7 @@ normalize_lisa_gsea_summary_support <- function(df, gsea_padj_cutoff = 0.25,
   }
   if (any(df$n_genesets_evaluable > 0L & !is.finite(df$mean_NES_contextual))) {
     stop(sprintf(
-      "LISA category summary has evaluable member sets but no finite contextual mean_NES: %s",
+      "LISA-CONTRAST-SUPPORT-002: LISA category summary has evaluable member sets but no finite contextual mean_NES: %s",
       source
     ), call. = FALSE)
   }
@@ -2192,6 +2192,9 @@ build_lisa_contrast_summary <- function(summary_a, summary_b, contrast_a_label, 
   a <- suffix_lisa_contrast_summary(summary_a, "A")
   b <- suffix_lisa_contrast_summary(summary_b, "B")
   merged <- merge(a, b, by = "category_id", all = include_missing_categories)
+  # Preserve row presence before merged absent counts are normalized to zero.
+  present_A <- merged$category_id %in% summary_a$category_id
+  present_B <- merged$category_id %in% summary_b$category_id
   meta_cols <- c("category_display_name", "macrogroup_id", "macrogroup_name",
                  "macrogroup_order", "category_order_within_macrogroup", "color")
   for (cc in meta_cols) {
@@ -2251,8 +2254,11 @@ build_lisa_contrast_summary <- function(summary_a, summary_b, contrast_a_label, 
     ifelse(merged$has_significant_support_B, merged$mean_NES_B, merged$mean_NES_contextual_B),
     NA_real_
   )
+  # Zero evaluable sets are genuine unavailable context, not a malformed summary.
+  # Missing counterpart rows remain malformed summaries, not unavailable evidence.
   incomplete_display <- merged$plot_has_any_significant_support &
-    (!is.finite(merged$display_mean_NES_A) | !is.finite(merged$display_mean_NES_B))
+    ((!is.finite(merged$display_mean_NES_A) & (!present_A | merged$n_genesets_evaluable_A > 0L)) |
+     (!is.finite(merged$display_mean_NES_B) & (!present_B | merged$n_genesets_evaluable_B > 0L)))
   if (any(incomplete_display)) {
     stop(
       "LISA-CONTRAST-SUPPORT-002: a category with significant support on one side lacks a finite contextual mean on the other: ",
@@ -2630,7 +2636,7 @@ plot_lisa_contrast_dumbbell <- function(contrast_summary, contrast_a_label, cont
       caption = sprintf(
         paste0(
           "Filled: significant support at GSEA FDR <= %s.\n",
-          "Hollow/translucent: contextual mean without significant support. Blank row: neither side significant."
+          "Hollow/translucent: contextual mean without significant support. Blank row: neither side significant. Missing endpoint: context unavailable (no evaluable sets)."
         ),
         format(unique(df$gsea_padj_cutoff)[1], trim = TRUE)
       )

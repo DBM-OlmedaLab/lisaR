@@ -3789,6 +3789,12 @@ main <- function() {
     output_id <- contrast_output_id(contrast_index, contrast_name)
     contrast_title <- contrast_short_title(contrast_index, contrast_name)
     contrast_label <- analysis_label_lookup(contrast_index, "output_id", output_id, contrast_title)
+    modality_note <- ""
+    if (all(c("contrast_id", "output_id") %in% names(contrast_index))) {
+      matched_modality <- which(paste(contrast_index$contrast_id, contrast_index$output_id, sep = "_") == contrast_name)
+      if (length(matched_modality) == 1L) modality_note <- get("lisa_contrast_modality", asNamespace("lisaR"))(
+        contrast_index[matched_modality, , drop = FALSE], de_index)
+    }
     contrast_evidence_owner <- contrast_name
     if (all(c("contrast_id", "output_id") %in% names(contrast_index))) {
       matched <- which(paste(contrast_index$contrast_id, contrast_index$output_id, sep = "_") == contrast_name)
@@ -3942,7 +3948,7 @@ main <- function() {
     contrast_blocks <- c(contrast_blocks, sprintf(
       '<details id="%s" class="analysis-block"%s data-lisa-nav-context="%s"><summary><strong>%s</strong><span>%d collections</span></summary><div class="analysis-inner">%s</div></details>',
       esc(slug(contrast_title)), if (!length(contrast_blocks)) " open" else "", esc(contrast_name),
-      esc(contrast_label), length(collection_blocks), paste(collection_blocks, collapse = "\n")
+      esc(contrast_label), length(collection_blocks), paste0(if (nzchar(modality_note)) paste0("<p>", esc(modality_note), "</p>") else "", paste(collection_blocks, collapse = "\n"))
     ))
     scientific_id <- contrast_name
     if (all(c("contrast_id", "output_id") %in% names(contrast_index))) {

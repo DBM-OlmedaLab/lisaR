@@ -45,3 +45,5 @@ if (nzchar(config)) {
   validation$execution_ready
 }
 }
+
+\details{Single-analysis entries may override \code{profile} and \code{run_ora}; omitted values inherit pipeline defaults. All effective profiles must resolve identical shared resource IDs and SHA-256 identities.}

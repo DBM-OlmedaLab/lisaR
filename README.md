@@ -19,7 +19,7 @@ not send your data to a cloud-hosted LLM.
 
 ## Latest release
 
-[lisaR 1.0.3](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.0.3): bug fixes.
+[lisaR 1.0.4](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.0.4): bug fixes.
 
 ## Install lisaR
 

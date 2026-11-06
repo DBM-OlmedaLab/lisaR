@@ -429,7 +429,7 @@ plot_lisa_category_nes_variant <- function(prepared, variant = "clean") {
       if (paired) "sit above (A) and below (B) the category's mean/support row." else
         "sit above the category's mean/support row.")
   if (paired) caption <- paste(caption,
-    "Circle: A; square: B. Hollow endpoints: nonsignificant contextual means. A/B distributions remain separate.")
+    "Circle: A; square: B. Hollow endpoints: nonsignificant contextual means. A/B distributions remain separate. Missing endpoints are unavailable (no evaluable sets), never zero.")
   p <- ggplot2::ggplot(x, ggplot2::aes(y = category_plot_id)) +
     ggplot2::geom_blank(ggplot2::aes(x = 0)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey55", linewidth = .35)

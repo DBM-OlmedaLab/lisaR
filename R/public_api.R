@@ -309,8 +309,8 @@ validate_lisa_config <- function(config, check_files = TRUE, strict = TRUE) {
   resource_selection <- lisa_select_pipeline_resource_references(pipeline)
   effective_cfg <- resolved$cfg
   if (isTRUE(check_files) && species_ready) {
-    resource_check <- lisa_resolve_pipeline_resources(
-      pipeline, species[[1L]], stop_on_error = FALSE
+    resource_check <- lisa_resolve_analysis_resources(
+      pipeline, de_index, species[[1L]], stop_on_error = FALSE
     )
     resource_status <- resource_check$status
     resources_ready <- resource_check$ready

@@ -704,6 +704,17 @@
         },
         "source_id_col": {
           "type": "string"
+        },
+        "profile": {
+          "enum": [
+            "transcriptomic/genomic",
+            "global proteomic",
+            "targeted",
+            "custom"
+          ]
+        },
+        "run_ora": {
+          "type": "boolean"
         }
       }
     },

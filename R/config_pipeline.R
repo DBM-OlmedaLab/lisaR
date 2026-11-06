@@ -177,8 +177,8 @@ run_lisa_pipeline_from_config <- function(config_path) {
   dependency_status <- lisa_assert_config_dependencies(
     pipeline, species[[1L]], report = report_contract
   )
-  resource_resolution <- lisa_resolve_pipeline_resources(
-    lisa_config_get(resolved_config$raw_config, "pipeline", list()), species[[1L]], stop_on_error = TRUE
+  resource_resolution <- lisa_resolve_analysis_resources(
+    lisa_config_get(resolved_config$raw_config, "pipeline", list()), de_index, species[[1L]], stop_on_error = TRUE
   )
   dictionary_resource <- resource_resolution$resolved$dictionary_resource
   term2gene_resource <- resource_resolution$resolved$term2gene_resource
@@ -252,7 +252,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
         NULL
       }
     )
-    result <- lisa_preflight_de_table(row$de_path[[1]], validated_config$profile, validated_config$evidence$mode,
+    result <- lisa_preflight_de_table(row$de_path[[1]], row$profile[[1]], validated_config$evidence$mode,
       columns = columns, duplicate_policy = validated_config$duplicate_policies$de_table_duplicate_policy,
       file = row$de_path[[1]], warning_action = as.character(lisa_config_get(pipeline, "sufficiency_action", "warn")),
       ignore_reason = as.character(lisa_config_get(pipeline, "sufficiency_ignore_reason", "")))
@@ -283,7 +283,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
       } else {
         "feature_id"
       }
-      matrix_result <- lisa_preflight_matrix(matrix_path, validated_config$profile,
+      matrix_result <- lisa_preflight_matrix(matrix_path, row$profile[[1]],
         feature_col = matrix_feature_col,
         duplicate_policy = validated_config$duplicate_policies$matrix_duplicate_policy, file = matrix_path,
         warning_action = as.character(lisa_config_get(pipeline, "sufficiency_action", "warn")),
@@ -1049,6 +1049,15 @@ lisa_resolve_config <- function(config, strict = TRUE, config_dir = NULL,
   resolve_index <- function(row_key, alias, path_key, kind, required) {
     rows <- lisa_config_get(raw, row_key, raw[[alias]])
     path <- lisa_config_get(pipeline, path_key, raw[[path_key]])
+    if (identical(kind, "analysis") && is.null(path) && !is.null(rows)) {
+      raw_rows <- if (is.data.frame(rows)) lapply(seq_len(nrow(rows)), function(i) as.list(rows[i, , drop = FALSE])) else rows
+      for (i in seq_along(raw_rows)) {
+        entry <- raw_rows[[i]]
+        if ("run_ora" %in% names(entry)) lisa_config_bool(entry$run_ora, sprintf("single_de[%d].run_ora", i))
+        if ("profile" %in% names(entry) && (!is.character(entry$profile) || length(entry$profile) != 1L || is.na(entry$profile) || !entry$profile %in% c("transcriptomic/genomic", "global proteomic", "targeted", "custom")))
+          lisa_structural_error("LISA-CONFIG-002", sprintf("single_de[%d].profile", i), entry$profile, "unsupported scientific profile", "an approved profile", "Declare a valid profile.")
+      }
+    }
     out <- lisa_config_table(rows, path, config_dir, required)
     if (isTRUE(strict)) lisa_config_assert_known_rows(out, lisa_config_allowed_keys(kind), row_key)
     out <- lisa_config_resolve_path_columns(out, config_dir)
@@ -1068,10 +1077,24 @@ lisa_resolve_config <- function(config, strict = TRUE, config_dir = NULL,
   }
   de_index <- resolve_index("single_de", "de_index", "de_index_path", "analysis", TRUE)
   de_index <- validate_lisa_de_index(de_index, base_dir = config_dir, require_files = FALSE)
+  legacy_de_index <- de_index
+  de_index <- lisa_effective_analysis_options(de_index, contract$profile, contract$ora$value)
+  for (i in seq_len(nrow(de_index))) for (key in c("profile", "run_ora")) {
+    explicit <- key %in% names(legacy_de_index) && nzchar(legacy_de_index[[key]][[i]])
+    add(paste0("single_de[", i, "].", key), de_index[[key]][[i]],
+      if (explicit) "explicit" else "inherited", if (explicit) paste0("single_de[", i, "].", key) else paste0("pipeline.", key))
+  }
   contrast_index <- resolve_index("contrasts", "contrast_index", "contrast_index_path", "contrast", FALSE)
   contrast_index <- validate_lisa_contrast_index(contrast_index, de_index)
   as_rows <- function(x) lapply(seq_len(nrow(x)), function(i) as.list(x[i, , drop = FALSE]))
-  effective$single_de <- as_rows(de_index)
+  config_index <- legacy_de_index
+  # Only non-default values extend the effective semantic configuration.
+  for (key in c("profile", "run_ora")) {
+    default <- if (key == "profile") contract$profile else contract$ora$value
+    if (all(de_index[[key]] == default)) config_index[[key]] <- NULL
+    else config_index[[key]] <- de_index[[key]]
+  }
+  effective$single_de <- as_rows(config_index)
   effective$contrasts <- as_rows(contrast_index)
   for (key in c("de_index", "de_index_path", "contrast_index", "contrast_index_path")) effective[[key]] <- NULL
   effective$pipeline$de_index_path <- effective$pipeline$contrast_index_path <- NULL

@@ -718,6 +718,8 @@ configure or transform this matrix.
 |---|---:|---|---|
 | `single_de[].analysis_id` | yes | portable ASCII identifier | Unique technical analysis identifier. |
 | `single_de[].de_path` | yes | non-empty tabular-input path | YAML/JSON configurations do not accept RDS input. |
+| `single_de[].profile` | no | same enum as `pipeline.profile` | Inherits the pipeline default; controls this analysis' sufficiency and resource checks. |
+| `single_de[].run_ora` | no | boolean | Inherits `pipeline.run_ora`; enables ORA only for this analysis. |
 | `single_de[].species` | yes | `Homo sapiens` or `Mus musculus` | Must match the selected resources. |
 | `single_de[].symbol_col`, `gene_id_col` | conditional | source-column names | Supply the identifier mapping required by the input contract. |
 | `single_de[].logfc_col`, `padj_col`, `rank_col`, `pvalue_col` | conditional | source-column names | Required roles depend on `evidence_mode`; rank must be signed. |
@@ -885,3 +887,13 @@ gene-set identifier, exact source and one member gene per row.
 See [Parallel execution](parallel-execution.html) to choose a worker
 count, understand what happens when a task fails and compare serial with
 parallel results.
+
+## Per-analysis profiles and sufficiency
+
+`pipeline.profile` and `pipeline.run_ora` remain declared defaults. Each analysis
+may override either option without changing schema version 1.0.0. Resources are
+resolved once per distinct effective profile. Every profile must resolve identical
+resource IDs and SHA-256 values for dictionary, category map and TERM2GENE;
+otherwise categories would not be comparable (LISA-RESOURCE-031). Species may not
+be mixed. DE and matrix sufficiency checks use each analysis' effective profile.
+Cross-modality contrasts remain descriptive; no common-gene filtering is applied.

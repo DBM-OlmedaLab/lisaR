@@ -133,7 +133,9 @@ plan_lisa_outputs <- function(config, category_counts = NULL,
   } else 0L
   units <- if (identical(report$mode, "standard")) {
     n_analyses * (sum(ifelse(registry$post_lisa_profile == "hallmarks_minimal", 1L, 3L)) +
-      sum(registry$run_ora & isTRUE(resolved$contract$ora$value)) + standard_member_categories)
+      standard_member_categories) +
+      sum(registry$run_ora) * sum(vapply(seq_len(nrow(resolved$de_index)), function(i)
+        lisa_analysis_ora(resolved$de_index[i, , drop = FALSE], resolved$contract$ora$value), logical(1)))
   } else
     n_analyses * selected_categories * sum(product_table$unit_type == "single_de") +
       n_contrasts * selected_categories * sum(product_table$unit_type == "contrast")
@@ -1105,13 +1107,13 @@ lisa_extension_render_contrast <- function(unit, plan, work_root, report_root,
       product_dir <- file.path(base, "contrast_heatmap")
       lisa_guarded_dir_create(product_dir)
       stem <- file.path(product_dir, category)
-      if (has_signal && all(is.finite(values$mean_NES))) {
+      if (has_signal) {
         p <- ggplot2::ggplot(values, ggplot2::aes(x = side, y = label, fill = mean_NES,
           alpha = has_significant_support)) +
           ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-          ggplot2::geom_text(ggplot2::aes(label = sprintf("%.2f%s", mean_NES,
-            ifelse(has_significant_support, "", " (NS)"))), size = 4) +
-          ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0) +
+          ggplot2::geom_text(ggplot2::aes(label = ifelse(is.finite(mean_NES),
+            sprintf("%.2f%s", mean_NES, ifelse(has_significant_support, "", " (NS)")), "unavailable")), size = 4) +
+          ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, na.value = "grey80") +
           ggplot2::scale_alpha_manual(values = c(`TRUE` = 1, `FALSE` = 0.35), guide = "none") +
           ggplot2::labs(title = label, x = NULL, y = NULL, fill = "Mean NES") +
           ggplot2::theme_minimal(base_size = 10) + ggplot2::theme(panel.grid = ggplot2::element_blank())

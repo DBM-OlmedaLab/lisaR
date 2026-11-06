@@ -237,8 +237,8 @@ test_that("A/B comparison fails closed when contextual geometry or category maps
 
   missing_context <- b
   row <- missing_context$category_id == "A_ONLY"
-  missing_context$n_genesets_mapped[row] <- 0L
-  missing_context$n_genesets_evaluable[row] <- 0L
+  missing_context$n_genesets_mapped[row] <- 1L
+  missing_context$n_genesets_evaluable[row] <- 1L
   missing_context$mean_NES_contextual[row] <- NA_real_
   expect_error(
     lisaR:::build_lisa_contrast_summary(
@@ -341,4 +341,30 @@ test_that("empty directional dumbbell subsets preserve reproducible metadata onl
   expect_false(any(grepl("Warning", log, fixed = TRUE)))
   expect_true(file.exists(output))
   expect_gt(file.info(output)$size, 0)
+})
+
+
+test_that("zero evaluable context remains unavailable on either contrast side", {
+  a <- lisa_ab_summary_fixture("A")
+  b <- lisa_ab_summary_fixture("B")
+  row <- b$category_id == "A_ONLY"
+  b$n_genesets_evaluable[row] <- 0L
+  b$mean_NES_contextual[row] <- NA_real_
+  for (swap in c(FALSE, TRUE)) {
+    x <- lisaR:::build_lisa_contrast_summary(
+      if (swap) b else a, if (swap) a else b, "A", "B", "PATHWAYS", TRUE, 0,
+      gsea_padj_cutoff = 0.05)
+    z <- x[x$category_id == "A_ONLY", ]
+    side <- if (swap) "A" else "B"
+    expect_identical(z[[paste0("endpoint_source_", side)]], "context_unavailable")
+    expect_true(is.na(z[[paste0("display_mean_NES_", side)]]))
+    expect_identical(z$direction_class, "context_unavailable")
+    expect_true(is.na(z$delta_mean_NES))
+    p <- lisaR:::plot_lisa_contrast_dumbbell(x, "A", "B", "A", "B", "Test", "Fixture",
+      group_by_supracategory = FALSE, annotate_gene_sets = FALSE)
+    expect_no_warning(ggplot2::ggplot_build(p))
+    html <- lisaR:::lisa_report_foundation_contrast_bars(z)
+    expect_match(html, "unavailable")
+    expect_false(grepl("NApx|NaNpx", html))
+  }
 })

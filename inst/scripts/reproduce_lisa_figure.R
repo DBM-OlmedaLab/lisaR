@@ -603,7 +603,7 @@ render_dumbbell <- function(x) {
       caption = sprintf(
         paste0(
           "Filled: significant support at GSEA FDR <= %s.\n",
-          "Hollow/translucent: contextual mean without significant support. Blank row: neither side significant."
+          "Hollow/translucent: contextual mean without significant support. Blank row: neither side significant. Missing endpoint: context unavailable (no evaluable sets)."
         ),
         cutoff
       )
@@ -701,11 +701,12 @@ render_lisa_contrast_heatmap <- function(x) {
     mean_NES = c(display_a[[1]], display_b[[1]]),
     support = c(support_a[[1]], support_b[[1]])
   )
-  values$label <- sprintf("%.2f%s", values$mean_NES, ifelse(values$support, "", " (NS)"))
+  values$label <- ifelse(is.finite(values$mean_NES),
+    sprintf("%.2f%s", values$mean_NES, ifelse(values$support, "", " (NS)")), "unavailable")
   p <- ggplot2::ggplot(values, ggplot2::aes(x = side, y = title, fill = mean_NES, alpha = support)) +
     ggplot2::geom_tile(color = "white", linewidth = 0.5) +
     ggplot2::geom_text(ggplot2::aes(label = label), size = 4) +
-    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0) +
+    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, na.value = "grey80") +
     ggplot2::scale_alpha_manual(values = c(`TRUE` = 1, `FALSE` = 0.35), guide = "none") +
     ggplot2::labs(title = one(x$figure_title, one(x$category_display_name)), x = NULL, y = NULL, fill = "Mean NES") +
     ggplot2::theme_minimal(base_size = 10) +

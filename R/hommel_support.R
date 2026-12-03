@@ -144,7 +144,7 @@ lisa_plot_hommel_support <- function(summary_df, group_by_supracategory, plot_or
     ggplot2::geom_point(data = geometry, ggplot2::aes(x = mean_NES, y = category_plot_label, size = n_genesets, fill = color),
       alpha = .95, shape = 21, color = "grey25", stroke = .25) +
     ggplot2::scale_fill_identity() +
-    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = c(0, 1, 5, 10, 20)) +
+    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = lisa_count_size_breaks) +
     ggplot2::scale_y_discrete(labels = labels, drop = TRUE) +
     ggplot2::scale_x_continuous(breaks = function(limits) pretty(limits, n = 5),
       expand = ggplot2::expansion(mult = c(.08, .08))) +

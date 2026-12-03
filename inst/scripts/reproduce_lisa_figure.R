@@ -589,7 +589,13 @@ render_dumbbell <- function(x) {
       limits = contrast_levels, drop = FALSE
     ) +
     ggplot2::scale_size_continuous(
-      range = c(1.7, 6.2), breaks = c(0, 1, 5, 10, 20), name = "n gene sets"
+      range = c(1.7, 6.2), name = "n gene sets",
+      breaks = function(limits) {
+        if (length(limits) != 2L || any(!is.finite(limits))) return(numeric())
+        ticks <- sort(unique(c(round(pretty(limits, n = 4L)),
+          ceiling(limits[[1L]]), floor(limits[[2L]]))))
+        ticks[ticks >= max(1, ceiling(limits[[1L]])) & ticks <= floor(limits[[2L]])]
+      }
     ) +
     ggplot2::scale_y_discrete(labels = label_values, drop = TRUE) +
     ggplot2::scale_x_continuous(

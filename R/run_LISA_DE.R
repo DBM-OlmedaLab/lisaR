@@ -2627,7 +2627,7 @@ plot_lisa_contrast_dumbbell <- function(contrast_summary, contrast_a_label, cont
       limits = contrast_levels,
       drop = FALSE
     ) +
-    ggplot2::scale_size_continuous(range = c(1.7, 6.2), breaks = c(0, 1, 5, 10, 20), name = "n gene sets") +
+    ggplot2::scale_size_continuous(range = c(1.7, 6.2), breaks = lisa_count_size_breaks, name = "n gene sets") +
     # With free-y facets, unused factor levels must be dropped per panel.
     # Keeping every global category level in every macrogroup duplicates the
     # y axis (N categories x M macrogroup panels) and makes the plot illegible.
@@ -3136,6 +3136,17 @@ prepare_category_plot_df <- function(summary_df, plot_order) {
   df
 }
 
+# Size-legend breaks for gene-set counts. Fixed breaks such as 0, 1, 5, 10, 20
+# are dropped by ggplot2 when they fall outside the data, which left legends
+# showing only the smallest sizes. Use rounded values inside the observed range
+# and always include its two ends, so the legend spans the circles drawn.
+lisa_count_size_breaks <- function(limits) {
+  if (length(limits) != 2L || any(!is.finite(limits))) return(numeric())
+  ticks <- sort(unique(c(round(pretty(limits, n = 4L)),
+    ceiling(limits[[1L]]), floor(limits[[2L]]))))
+  ticks[ticks >= max(1, ceiling(limits[[1L]])) & ticks <= floor(limits[[2L]])]
+}
+
 plot_lisa_gsea_lollipop <- function(summary_df, group_by_supracategory, plot_order) {
   lisa_assert_classified_plot_rows(summary_df, "GSEA category lollipop")
   df <- prepare_category_plot_df(summary_df, plot_order)
@@ -3155,7 +3166,7 @@ plot_lisa_gsea_lollipop <- function(summary_df, group_by_supracategory, plot_ord
     ggplot2::geom_point(ggplot2::aes(size = n_genesets, fill = color, alpha = n_genesets > 0), shape = 21, color = "grey25", stroke = 0.25) +
     ggplot2::scale_fill_identity() +
     ggplot2::scale_alpha_manual(values = c(`TRUE` = 0.95, `FALSE` = 0.20), guide = "none") +
-    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = c(0, 1, 5, 10, 20)) +
+    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = lisa_count_size_breaks) +
     ggplot2::labs(x = "Mean NES across significant LISA-mapped gene sets", y = NULL, size = "n gene sets") +
     ggplot2::theme_minimal(base_size = 10) +
     ggplot2::theme(
@@ -3247,7 +3258,7 @@ plot_lisa_gsea_direction_lollipop <- function(summary_df, group_by_supracategory
     ) +
     ggplot2::scale_fill_identity() +
     ggplot2::scale_alpha_manual(values = c(`TRUE` = 0.95, `FALSE` = 0.20), guide = "none") +
-    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = c(0, 1, 5, 10, 20)) +
+    ggplot2::scale_size_continuous(range = c(1.5, 7), breaks = lisa_count_size_breaks) +
     ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0.35, 0.35))) +
     ggplot2::labs(x = "Mean NES across significant LISA-mapped gene sets", y = NULL, size = "n gene sets") +
     ggplot2::theme_minimal(base_size = 10) +

@@ -34,9 +34,10 @@ test_that("installed CPTAC prepare-only mode really validates, copies and promot
     paste0("R_LIBS=", paste(.libPaths(), collapse = .Platform$path.sep))
   )
 
-  out <- suppressWarnings(system2(
-    rscript, c("--vanilla", script), env = run_env, stdout = TRUE, stderr = TRUE
-  ))
+  out <- lisaR:::lisa_with_child_environment(
+    stats::setNames(sub("^[^=]*=", "", run_env), sub("=.*$", "", run_env)), suppressWarnings(system2(
+    rscript, c("--vanilla", script), stdout = TRUE, stderr = TRUE
+  )))
   status <- attr(out, "status")
   expect_true(is.null(status) || identical(status, 0L))
   expect_true(any(grepl("^CPTAC_CCRCC_LOCAL_ROUTE=PREPARE_ONLY_PASS$", out)))
@@ -67,9 +68,10 @@ test_that("installed CPTAC prepare-only mode really validates, copies and promot
   # Preservation check: the existing-project guard is untouched under
   # prepare-only. Repeating the same call must fail closed, not silently
   # overwrite or re-promote the already-prepared project.
-  out2 <- suppressWarnings(system2(
-    rscript, c("--vanilla", script), env = run_env, stdout = TRUE, stderr = TRUE
-  ))
+  out2 <- lisaR:::lisa_with_child_environment(
+    stats::setNames(sub("^[^=]*=", "", run_env), sub("=.*$", "", run_env)), suppressWarnings(system2(
+    rscript, c("--vanilla", script), stdout = TRUE, stderr = TRUE
+  )))
   status2 <- attr(out2, "status")
   expect_true(!is.null(status2) && !identical(status2, 0L))
   expect_true(any(grepl("already exists; preserve", out2, fixed = TRUE)))
@@ -151,9 +153,10 @@ test_that("prepare-only never calls run_lisa()/verify_lisa_run(), and the unset 
 
   rscript <- file.path(R.home("bin"), "Rscript")
   run_env <- c(paste0("R_LIBS=", paste(c(mock_lib, .libPaths()), collapse = .Platform$path.sep)))
-  out <- suppressWarnings(system2(
-    rscript, c("--vanilla", driver, script, paths$bundle), env = run_env, stdout = TRUE, stderr = TRUE
-  ))
+  out <- lisaR:::lisa_with_child_environment(
+    stats::setNames(sub("^[^=]*=", "", run_env), sub("=.*$", "", run_env)), suppressWarnings(system2(
+    rscript, c("--vanilla", driver, script, paths$bundle), stdout = TRUE, stderr = TRUE
+  )))
   status <- attr(out, "status")
   expect_true((is.null(status) || identical(status, 0L)))
 

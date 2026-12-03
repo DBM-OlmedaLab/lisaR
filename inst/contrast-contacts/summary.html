@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gene contacts across categories, A and B</title><link rel="stylesheet" href="assets/contact-cards.css"><link rel="stylesheet" href="assets/contrast-contacts.css"></head>
+<body class="contact-summary"><main>
+<header><h1>Gene contacts across categories, A and B</h1><p id="contrast-labels"></p>
+<label>Matrix and map NES <select id="summary-direction"><option value="positive">Positive NES</option><option value="negative">Negative NES</option></select></label>
+<a href="index.html">Open contrast category cards</a></header>
+<details><summary>Open a supercategory card</summary><ul id="summary-parents"></ul></details>
+<section id="contact-matrix"><h2>Split category matrix <span data-help="contrastMatrix"></span></h2>
+<p>A above the diagonal, B below.</p>
+<p><span class="scale"></span> <span id="matrix-scale"></span></p>
+<div class="contrast-plot" id="matrix-results" tabindex="0" aria-label="Split category matrix"></div>
+<a download href="CONTACT_MATRIX">Download data (TSV)</a></section>
+<section id="contact-recurrence"><h2>Paired recurrence map <span data-help="contrastRecurrence"></span></h2>
+<p><span class="scale"></span> <span id="recurrence-scale"></span></p>
+<div class="contrast-plot" id="recurrence-results" tabindex="0" aria-label="Paired recurrence map"></div>
+<a download href="CONTACT_RECURRENCE">Download data (TSV)</a></section>
+<section id="contact-genes"><h2>Genes in A and B <span data-help="contrastGenes"></span></h2>
+<label>Direction view <select id="gene-direction"><option value="all">All</option>
+<option value="same">Same direction</option><option value="opposite">Opposite direction</option></select></label>
+<label>Find a gene <input type="search" id="gene-query"></label>
+<div class="contrast-plot" id="gene-results" tabindex="0" aria-label="Genes in A and B"></div>
+<p><button id="gene-previous" type="button">Previous</button> <span id="gene-page" aria-live="polite"></span>
+<button id="gene-next" type="button">Next</button></p>
+<a download href="CONTACT_GENES">Download data (TSV)</a></section>
+<dialog id="contact-help" aria-labelledby="contact-help-title"><h2 id="contact-help-title"></h2>
+<div id="contact-help-text"></div><form method="dialog"><button autofocus>Close</button></form></dialog>
+</main><!-- SUMMARY_DATA --><script src="assets/contact-cards.js" data-help-only="true"></script><script src="assets/contact-summary.js"></script></body></html>

@@ -509,38 +509,36 @@ test_that("shareable manifest write and read reject a lexical link", {
   )
 })
 
-test_that("shareable receipts reject a file mutated while hashing", {
+test_that("shareable receipts ignore metadata changes and bound content retries", {
   env <- new.env(parent = globalenv())
-  sys.source(
-    system.file("scripts", "build_LISA_report.R", package = "lisaR"),
-    envir = env
-  )
-  project <- tempfile("shareable-receipt-swap-")
-  dir.create(project)
-  on.exit(lisa_test_cleanup_path(project), add = TRUE)
-  component <- file.path(project, "report_index.html")
-  writeLines("original", component, useBytes = TRUE)
-  real_sha256 <- lisaR:::lisa_sha256_file
-  mutated <- FALSE
-  testthat::local_mocked_bindings(
-    lisa_sha256_file = function(path) {
-      digest <- real_sha256(path)
-      if (!mutated && identical(
-        lisaR:::lisa_path_key(path), lisaR:::lisa_path_key(component)
-      )) {
-        mutated <<- TRUE
-        writeLines("changed-after-hash-with-a-different-size", path,
-                   useBytes = TRUE)
-      }
-      digest
-    },
-    .package = "lisaR"
-  )
-  expect_error(
-    env$report_shareable_file_receipt(component, project),
-    "LISA-REPORT-SHARE-012"
-  )
-  expect_true(mutated)
+  sys.source(system.file("scripts", "build_LISA_report.R", package = "lisaR"), envir = env)
+  project <- tempfile("shareable-receipt-")
+  component <- file.path(project, "report_pages", "index.html")
+  simulate <- function(size, mtime = rep(100, length(size)), digest = rep("sha", 3)) {
+    n <- h <- 0L
+    list(inspect = function(path, root) {
+      n <<- n + 1L
+      data.frame(size = size[n], modification_time = mtime[n], change_time = n,
+        device_id = 1, inode = 2)
+    }, hash = function(path) {
+      h <<- h + 1L
+      digest[[h]]
+    }, count = function() h)
+  }
+  receipt <- function(sim) env$report_shareable_file_receipt(component, project,
+    inspect = sim$inspect, hash = sim$hash, retry_pause = 0)
+  meta <- simulate(c(8, 8))
+  expect_identical(receipt(meta), list(bytes = "8", sha256 = "sha"))
+  expect_identical(meta$count(), 1L)
+  settled <- simulate(c(8, 9, 9, 9, 9, 9), digest = c("old", "new", "new"))
+  expect_identical(receipt(settled), list(bytes = "9", sha256 = "new"))
+  expect_identical(settled$count(), 3L)
+  changing <- simulate(8:13, 100:105)
+  expect_error(receipt(changing),
+    "LISA-REPORT-SHARE-012.*report_pages/index[.]html.*size 8 -> 9.*modification_time 100 -> 101")
+  expect_identical(changing$count(), 3L)
+  inconsistent <- simulate(c(8, 9, 9, 9, 9, 9), digest = c("old", "new", "different"))
+  expect_error(receipt(inconsistent), "report_pages/index[.]html.*sha256 new -> different")
 })
 
 test_that("shareable report discovery rejects non-regular entries", {
@@ -564,7 +562,8 @@ test_that("shareable report discovery rejects non-regular entries", {
     as.character(fs::file_info(fifo_path, follow = FALSE)$type[[1L]]),
     "FIFO"
   )
-  expect_error(env$report_shareable_files(project), "LISA-REPORT-SHARE-011")
+  expect_error(env$report_shareable_files(project),
+    "LISA-REPORT-SHARE-011.*report_pages/pipe[.]tsv.*type file or directory -> FIFO")
 })
 
 test_that("report pages use one media copy rather than a duplicated subtree", {
@@ -599,10 +598,10 @@ test_that("figure recipe regenerates paired A/B contrast heatmaps", {
   ), con, sep = "\t", quote = FALSE, row.names = FALSE)
   close(con)
   recipe <- system.file("scripts", "reproduce_lisa_figure.R", package = "lisaR")
-  log <- system2(lisaR:::lisa_rscript_executable(),
+  log <- lisaR:::lisa_with_child_environment(
+    c(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep)), system2(lisaR:::lisa_rscript_executable(),
     c(shQuote(recipe), shQuote(source), shQuote(output)),
-    env = paste0("R_LIBS=", paste(.libPaths(), collapse = .Platform$path.sep)),
-    stdout = TRUE, stderr = TRUE)
+    stdout = TRUE, stderr = TRUE))
   status <- attr(log, "status")
   if (is.null(status)) status <- 0L
   expect_equal(status, 0L, info = paste(log, collapse = "\n"))

@@ -225,11 +225,12 @@ test_that("portable navigator and its recipe preserve the four-star boundary", {
 test_that("shared help explains corrected P and support without grades", {
   h <- lisaR:::lisa_hommel_help_html()
   for (text in c('id="hommel-support-help"', 'aria-labelledby="hommel-help-title"', 'data-hommel-close',
-    'invented example, not a study result', 'at least 5 of the 20 sets', '5/20',
+    'For example,', 'at least 5 of the 20 sets', '5/20',
     'multiple-testing correction', 'false positives', 'at least one',
-    'within one analysis', 'not exactly 5', 'more may be enriched',
-    'd=0', 'N=0', 'does not mean no enrichment',
-    'effect size', 'biological process is activated', 'difference between conditions',
+    'within one analysis', 'same minimum as a share of the evaluated sets',
+    'If d=0, the supported lower bound is zero.', 'N=0',
+    'a simultaneous lower bound on how many are enriched',
+    'NES panel describes observed directions among individually significant sets',
     'robust Hommel closed testing', '10.1093/biomet/asz041'))
     expect_match(h, text, fixed=TRUE)
   for (removed in c('1/1', 'PRE', 'ON&minus;PRE', 'HALLMARKS', 'editorial', 'truncat', 'S1', 'S2', 'S3',

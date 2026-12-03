@@ -4,7 +4,7 @@ The worked guide covers 80 matched tumour/NAT pairs, the complete prepared
 limma result, protein-to-gene coverage and the ordinary lisaR run:
 
 ```r
-browseURL("https://olmedalab.org/lisaR/reader/cptac-ccrcc-proteomics.html?lang=en")
+browseURL("https://olmedalab.org/lisaR/reader/cptac-example.html?lang=en")
 ```
 
 Obtain the six-file derived-input bundle through the public entry:

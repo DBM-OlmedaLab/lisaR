@@ -102,8 +102,8 @@ paths_for <- function(project_dir, analysis_id, universe) {
     original_de = file.path(project_dir, "input", paste0(analysis_id, ".tsv")),
     de_index = file.path(project_dir, "config", "de_index.tsv"),
     evidence = evidence,
-    out_dir = file.path(gene_dir, "leading_edge_gene_heatmaps"),
-    prefix = prefix
+    out_dir = lisaR:::lisa_full_family_dir(project_dir, file.path(gene_dir, "leading_edge_gene_heatmaps"), "h"),
+    prefix = paste(universe, "gene_level", sep = "_")
   )
 }
 

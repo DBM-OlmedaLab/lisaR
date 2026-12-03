@@ -12,7 +12,8 @@ containing the equivalent structure.}
 
 \item{check_files}{Whether to verify referenced input files and resolve all
 three registered semantic resources against the active species, registry and
-managed cache. \code{FALSE} performs structural prevalidation only and cannot
+managed cache. \code{FALSE} checks the structure of the configuration and the
+installed package dependencies, but not input files or resources, so it cannot
 establish execution readiness.}
 
 \item{strict}{Whether unknown configuration keys, including nested analysis,

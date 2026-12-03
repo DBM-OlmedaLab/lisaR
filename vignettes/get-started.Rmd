@@ -1,0 +1,189 @@
+---
+title: "Get started: install lisaR and make your first report"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{1. Get started}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+lisaR starts from differential-expression results that you already have. It
+runs gene set enrichment analysis (GSEA) and groups the gene sets into
+biological categories, such as immune signalling or cell proliferation. The
+result is a report that you open in a web browser. From each category you can
+open the gene sets and genes behind it.
+
+The categories come from the LISA dictionaries, which are installed with
+lisaR. The dictionaries were prepared with the help of large language models,
+before any study was analysed. When you run an analysis, lisaR uses those
+fixed assignments on your computer and sends nothing to a language model.
+
+In this guide you install lisaR and make a report from a small example that
+comes with the package. The example needs no download after installation.
+
+## What you need
+
+- R 4.1 or later. Download it from [CRAN](https://cran.r-project.org/).
+  RStudio is optional: every command below works in the R Console or in the
+  Console pane of RStudio.
+- An internet connection while you install lisaR.
+- About 60 MB of free disc space for the example report.
+
+You do not need R to read a report that someone sends you: open its
+`report_index.html` in a web browser.
+
+## Install lisaR
+
+Copy these commands into the Console and press Enter:
+
+```{r install, eval=FALSE}
+install.packages(c("BiocManager", "remotes"))
+BiocManager::install("fgsea", update = FALSE, ask = FALSE)
+remotes::install_github("DBM-OlmedaLab/lisaR", upgrade = "never",
+                        build_vignettes = FALSE)
+```
+
+lisaR runs GSEA with the `fgsea` package, which comes from Bioconductor, so
+the second line installs it first. The third line installs lisaR and the other
+packages it needs, including the LISA dictionaries.
+
+Check that R loads the new package:
+
+```{r check-install, eval=FALSE}
+library(lisaR)
+packageVersion("lisaR")
+```
+
+R prints the version number, for example `[1] ‘1.1.0’`. It should match the
+latest release on the
+[lisaR releases page](https://github.com/DBM-OlmedaLab/lisaR/releases).
+
+If you work with a coding assistant that reads `SKILL.md` files, the
+[lisa-r-analysis skill](https://github.com/DBM-OlmedaLab/lisaR/tree/main/skills/lisa-r-analysis)
+tells it how to install lisaR, run an analysis and check the report.
+
+## Make your first report
+
+The example contains two invented comparisons, *Synthetic response A* and
+*Synthetic response B*, measured on 40 invented genes, and a comparison of
+the two. Its results show how lisaR works; they have no biological meaning.
+Its gene sets are invented too, so use the example only to learn lisaR and
+never reuse its files for a real study.
+
+First choose a folder for your lisaR work. On Windows, use a short path such
+as `C:/lisa`: some files inside a report have long names, and Windows refuses
+paths that are too long. In R, write Windows paths with forward slashes, as in
+`C:/lisa`, not `C:\lisa`.
+
+```{r first-report, eval=FALSE}
+library(lisaR)
+project <- lisa_init_project("C:/lisa/first-report")
+result <- run_lisa(file.path(project, "study.yml"))
+result$gate
+```
+
+On a Mac or on Linux, replace `"C:/lisa/first-report"` with
+`"~/lisa/first-report"`.
+
+What each line does:
+
+- `library(lisaR)` loads the package.
+- `lisa_init_project()` copies the example into the new folder
+  `C:/lisa/first-report`, creating `C:/lisa` if needed. It will not write into
+  a folder that already exists. To repeat the guide, use a new name such as
+  `"C:/lisa/first-report-2"`.
+- `run_lisa()` reads `study.yml`, the file that describes the example, runs
+  the analysis and writes the report.
+- `result$gate` shows whether the run finished and passed lisaR's checks.
+
+While it works, R prints lines such as `Reading DE input`, `Running GSEA` with
+a progress bar, and `Writing plots`. Here and in the report, DE means
+differential expression. It may also print
+`GSEA recorded 1 note(s) in …`. In this example the note says that some genes
+have tied values, which is expected in invented data; it is not an error.
+
+On the Linux computer used to test this guide, the run took 5 to 7 minutes.
+When it finishes, `result$gate` prints:
+
+```
+[1] "PASS"
+```
+
+## Open the report
+
+```{r open-report, eval=FALSE}
+browseURL(file.path(result$output_dir, "report_index.html"))
+```
+
+The report opens in your web browser. Its files are in
+`C:/lisa/first-report/out`. Later you can open the same report without R by
+double-clicking `report_index.html` in that folder.
+
+```{r overview-figure, echo=FALSE, out.width="100%", fig.alt="First page of the example report, with cards for Synthetic response A, Synthetic response B and the comparison of the two.", fig.cap="The first page of the report. The example has two analyses and one comparison between them, each with an **Open results** link."}
+knitr::include_graphics("figures/get-started-overview.png")
+```
+
+Click **Open results** under **Synthetic response A**. The page opens on the
+categories of the `GOBP-C2` collection, which combines Gene Ontology
+biological processes with curated pathways. The other collections, `GOMF`,
+`GOCC` and `PATHWAYS`, are in the **Collection** menu at the top.
+
+```{r category-figure, echo=FALSE, out.width="100%", fig.alt="Category plot for Synthetic response A in GOBP-C2: stars on the left, mean NES dots on the right, for four categories in two supercategories.", fig.cap="Synthetic response A, `GOBP-C2`. Each row is a category; the bold labels on the left are the supercategories that group them. The stars mark each category's adjusted P value. The dots show the mean NES of the category's significant gene sets; positive values point to genes that are higher after synthetic treatment A."}
+knitr::include_graphics("figures/get-started-category.png")
+```
+
+How to read the two panels:
+
+- **NES** (normalised enrichment score) tells you whether the genes of a
+  gene set sit mostly at the top of the ranked gene list (positive NES) or at
+  the bottom (negative NES). The list puts the genes in order from the most
+  increased to the most decreased in the comparison. The dot is the mean NES of the gene sets in the
+  category that are significant on their own. It describes the category; it
+  is not a test.
+- **Stars** come from a test at category level: `*` means an adjusted P of
+  0.05 or less, and `****` means 0.0001 or less. A star means that lisaR
+  found evidence that at least one gene set in the category is enriched. It
+  does not tell you how large the effect is. The test depends on the GSEA
+  P values of the gene sets, which can overestimate significance because
+  genes are not independent of one another. A category without a star is either not significant or
+  could not be tested; the category's evidence page says which.
+
+The two panels use different thresholds. A gene set counts towards the dot
+when its own adjusted P value is 0.25 or less. The star needs the stricter
+test at category level. In this example, *Synthetic matrix remodelling* has a
+dot from three gene sets but no star: its category adjusted P value is 0.34.
+
+To see the gene sets and genes behind a category, choose
+**Category evidence** in the **Section** menu and pick the category.
+[Read, explore and share a report](read-explore-share.html) explains every
+part of the report.
+
+Keep the `out` folder whole: the report's pages link to files in its
+subfolders. To send the report to someone else, make a portable copy as
+described in [Read, explore and share a report](read-explore-share.html).
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `LISA-INIT-001 destination already exists` | Choose a new folder name in `lisa_init_project()`. lisaR never overwrites a folder. |
+| The installation stops and says that a package is not available | Install that package by name, for example `BiocManager::install("fgsea")`, then run the `remotes::install_github()` line again. |
+| The installation asks for Rtools or a compiler | On Windows, install the version of [Rtools](https://cran.r-project.org/bin/windows/Rtools/) that matches your R version, then repeat the installation. |
+| `packageVersion("lisaR")` shows an older version | Restart R (in RStudio: **Session** → **Restart R**) and check again. |
+| `result$gate` is not `"PASS"`, or R stops with an error | Keep the full error message and the folder, then follow [Troubleshooting](troubleshooting.html). |
+
+## Where to go next
+
+- [Analyse your own results](your-own-results.html). Run lisaR on a
+  differential-expression table from your own study.
+- [Worked example: melanoma RNA-seq](riaz-example.html). A real study that
+  compares melanoma patients who responded to nivolumab with patients whose
+  disease progressed.
+- [Read, explore and share a report](read-explore-share.html). How to read
+  every part of the report and how to send it to others.

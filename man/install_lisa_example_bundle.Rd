@@ -63,3 +63,12 @@ release in \code{DBM-OlmedaLab/lisaR-example-data}, without credentials. Its che
 is verified before use. Pass \code{source} to use a mirror or local archive
 containing exactly the same bytes; verified cached archives are reused offline.
 }
+\examples{
+\donttest{
+bundle <- install_lisa_example_bundle(
+  "cptac-ccrcc", tempfile("lisa-cptac-"),
+  cache_root = tempfile("lisa-example-cache-")
+)
+bundle$files
+}
+}

@@ -1241,6 +1241,30 @@ lisa_resolve_low_level_resource_paths <- function(
         resources = resolved$status
       ))
     }
+    # A memberships-only override keeps the installed semantic annotation
+    # resources. Do not resolve the default memberships: they are not needed.
+    if (identical(unname(supplied), c(FALSE, TRUE, FALSE))) {
+      selection <- lisa_select_pipeline_resource_references(
+        list(profile = profile, lisa_dictionary = lisa_dictionary)
+      )
+      context <- lisa_active_resource_context()
+      defaults <- lapply(c("dictionary_resource", "category_map_resource"), function(key) {
+        reference <- selection$references[[key]]
+        lisa_resolve_dictionary_resource(
+          reference$logical_id, reference$version, species, modality = profile,
+          registry = context$registry, cache_root = context$cache_root,
+          shared_root = context$shared_root
+        )
+      })
+      return(list(
+        lisa_dictionary_path = defaults[[1L]]$path,
+        term2gene_path = term2gene_path,
+        category_map_path = defaults[[2L]]$path,
+        registered_category_map = TRUE,
+        source = "explicit_memberships",
+        resources = NULL
+      ))
+    }
     if (!all(supplied)) {
       missing <- names(paths)[!supplied]
       stop(
@@ -2139,6 +2163,29 @@ lisa_validate_resolved_bundle <- function(resolved, resource_status,
 #'   status table and a compact row/set summary. Invalid bundles stop with an
 #'   actionable `LISA-CUSTOM-*` or `LISA-RESOURCE-*` error.
 #' @export
+#' @examples
+#' local({
+#'   cache <- tempfile("lisa-custom-cache-")
+#'   old <- options(lisaR.dictionary_cache_root = cache)
+#'   on.exit(options(old))
+#'   root <- system.file("extdata", "custom-resources", package = "lisaR")
+#'   manifest <- utils::read.delim(file.path(root, "EXAMPLE_RESOURCE_MANIFEST.tsv"))
+#'   for (i in seq_len(nrow(manifest))) {
+#'     row <- manifest[i, ]
+#'     install_lisa_resource(
+#'       file.path(root, row$artifact), logical_id = paste0("local_", row$logical_id),
+#'       version = row$version, species = row$species, modality = row$modality,
+#'       schema = row$schema, approved_origin = row$approved_origin,
+#'       expected_sha256 = row$sha256, cache_root = cache
+#'     )
+#'   }
+#'   validate_lisa_custom_resources(
+#'     dictionary_resource = "local_lisa_dictionary_custom_example@1.0.0",
+#'     category_map_resource = "local_lisa_example_custom_category_map@1.0.0",
+#'     term2gene_resource = "local_lisa_example_custom_term2gene@1.0.0",
+#'     species = "Homo sapiens"
+#'   )
+#' })
 validate_lisa_custom_resources <- function(
   dictionary_resource,
   category_map_resource,
@@ -2260,7 +2307,7 @@ lisa_store_kegg_snapshot <- function(source, cache_root, snapshot_id, organism, 
   lisa_guarded_write(
     meta_stage,
     function(path) utils::write.table(
-      metadata, file = path, sep = "\t", quote = FALSE,
+      lisa_tsv_safe_fields(metadata), file = path, sep = "\t", quote = FALSE,
       row.names = FALSE, col.names = TRUE, na = ""
     ),
     run_root = cache_root

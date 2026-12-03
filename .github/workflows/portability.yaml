@@ -98,7 +98,7 @@ jobs:
           stopifnot(identical(normalizePath(find.package("lisaR"),winslash="/"),
                               normalizePath(file.path(lib,"lisaR"),winslash="/")))
           print(sessionInfo())
-          stopifnot(nrow(tools::getVignetteInfo(package="lisaR")) == 25L)
+          stopifnot(nrow(tools::getVignetteInfo(package="lisaR")) == 9L)
           set.seed(20260910)
           # Preserve every failing expectation; the default summary truncates at ten.
           testthat::set_max_fails(Inf)

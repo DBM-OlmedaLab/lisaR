@@ -528,6 +528,14 @@ lisa_example_distribution_next_command <- function(contract, bundle) {
 #'   `bundle_manifest_sha256`, the `public_endpoint` status, the citation and
 #'   provenance, and the `next_command` for the example's preparer.
 #' @export
+#' @examples
+#' \donttest{
+#' bundle <- install_lisa_example_bundle(
+#'   "cptac-ccrcc", tempfile("lisa-cptac-"),
+#'   cache_root = tempfile("lisa-example-cache-")
+#' )
+#' bundle$files
+#' }
 install_lisa_example_bundle <- function(
   example,
   destination,

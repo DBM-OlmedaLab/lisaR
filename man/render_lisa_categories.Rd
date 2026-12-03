@@ -13,29 +13,26 @@ render_lisa_categories(source_run, selection, output_dir, exact_products = NULL)
 \value{Invisibly, a summary of the created and checked report.}
 \description{Creates category figures from the saved scientific tables in a new folder. It checks the new report, does not repeat enrichment and leaves the original run unchanged.}
 \examples{
-# Rendering uses only a verified saved run and does not repeat enrichment.
-# The offline demonstration run is kept interactive because it creates figures.
-if (interactive()) {
-  project <- lisa_init_project(tempfile("lisa-render-project-"))
-  result <- run_lisa(file.path(project, "study.yml"))
-  selection <- list(
-    selection = list(
-      mode = "selected",
-      categories = "SYN_SIGNAL",
-      products = "member_gene_sets"
-    ),
-    report = list(
-      mode = "selected",
-      formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
-      source_data = TRUE,
-      recipes = FALSE
-    )
-  )
-  rendered <- render_lisa_categories(
-    result$output_dir,
-    selection,
-    tempfile("lisa-extension-example-")
-  )
-  rendered$validation_status
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+cfg$single_de <- cfg$single_de[1]
+cfg$contrasts <- NULL
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+selection <- list(
+  selection = list(mode = "selected", categories = "SYN_SIGNAL",
+                   products = "member_gene_sets"),
+  report = list(mode = "selected",
+                formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
+                source_data = TRUE, recipes = FALSE)
+)
+render_lisa_categories(result$output_dir, selection,
+                       tempfile("lisa-extension-"))$validation_status
 }
 }

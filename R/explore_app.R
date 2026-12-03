@@ -271,8 +271,10 @@ lisa_explore_shiny_request <- function(payload) {
 #' @export
 #'
 #' @examples
-#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
-#'   explore_lisa_run(run_dir)
+#' \dontrun{
+#' project <- lisa_init_project(tempfile("lisa-app-"))
+#' result <- run_lisa(file.path(project, "study.yml"))
+#' explore_lisa_run(result$output_dir)
 #' }
 explore_lisa_run <- function(run_dir, extension_root = NULL, launch.browser = TRUE) {
   launch.browser <- lisa_explore_shiny_scalar(launch.browser, "launch.browser")

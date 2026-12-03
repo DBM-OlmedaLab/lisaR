@@ -248,9 +248,15 @@ lisa_category_navigation_svg <- function(source, title, subtitle,
     rows <- which(group_index == g)
     accent <- if ("category_color" %in% names(source)) as.character(source$category_color[[rows[[1L]]]]) else "#737373"
     if (is.na(accent) || !grepl("^#[0-9A-Fa-f]{6}$", accent)) accent <- "#737373"
+    href <- if ("supercategory_url" %in% names(source)) source$supercategory_url[[rows[[1L]]]] else ""
+    linked <- !is.na(href) && nzchar(href)
+    if (linked) out <- c(out, paste0('<a class="supercategory-link" href="', escape(href),
+      '" target="_top" tabindex="0" aria-label="Open supercategory card: ',
+      escape(group_name[[rows[[1L]]]]), '">'))
     out <- c(out, sprintf('<rect class="supercategory-band" x="10" y="%.3f" width="202" height="%.3f" rx="4" fill="#f4f6f8" stroke="%s" stroke-width="2"/>', group_y[[g]], group_height[[g]], accent))
     line_y <- group_y[[g]] + (group_height[[g]] - length(group_lines[[g]]) * 14) / 2 + 11
     out <- c(out, vapply(seq_along(group_lines[[g]]), function(j) sprintf('<text class="supercategory-label" x="20" y="%.3f" font-size="12" font-weight="bold" fill="#172b3a">%s</text>', line_y + (j - 1L) * 14, escape(group_lines[[g]][[j]])), character(1L)))
+    if (linked) out <- c(out, '</a>')
   }
   for (i in seq_len(n)) {
     y <- row_y[[i]]
@@ -316,12 +322,19 @@ lisa_category_navigation_svg <- function(source, title, subtitle,
 }
 
 render_lisa_category_navigation <- function(navigation, output_dir, evidence_base = NULL,
-                                            download_policy = NULL) {
+                                            download_policy = NULL, supercategory_cards = character()) {
   if (!inherits(navigation, "lisa_category_navigation")) stop("Expected lisa_category_navigation object.", call. = FALSE)
   m <- navigation$metadata
   if (is.null(evidence_base)) evidence_base <- paste0("../../../evidence/", utils::URLencode(m$analysis_id, reserved = TRUE), "/", utils::URLencode(m$collection, reserved = TRUE), "/index.html")
   source <- navigation$categories
   source$evidence_url <- lisa_category_navigation_links(navigation, evidence_base)
+  if (length(supercategory_cards)) {
+    linked <- source$macrogroup_id %in% supercategory_cards
+    source$supercategory_url <- rep("", nrow(source))
+    source$supercategory_url[linked] <- paste0(evidence_base, "#supercategory=",
+      vapply(as.character(source$macrogroup_id[linked]), utils::URLencode, character(1L),
+        reserved = TRUE, repeated = TRUE), recycle0 = TRUE)
+  }
   source$analysis_id <- rep(m$analysis_id, nrow(source)); source$collection <- rep(m$collection, nrow(source)); source$tier <- rep(m$tier, nrow(source))
   source$gsea_padj_cutoff <- rep(m$gsea_padj_cutoff, nrow(source))
   title <- paste0("Category evidence navigator \u00b7 ", if (!is.null(m$display_label)) m$display_label else m$analysis_id)

@@ -132,7 +132,7 @@ test_that("four variants share scale, order and mean geometry", {
   expect_equal(length(plots[[2]]$layers), length(plots[[1]]$layers) + 1)
   expect_equal(length(plots[[3]]$layers), length(plots[[2]]$layers) + 1)
   expect_equal(length(plots[[4]]$layers), length(plots[[3]]$layers) + 1)
-  expect_match(plots[[4]]$labels$caption, "not[[:space:]]+confidence")
+  expect_match(plots[[4]]$labels$caption, "P25-P75 spans the middle half of gene-set NES values (type 7).", fixed = TRUE)
 })
 
 test_that("contrast variants keep independent supports and the unchanged existing delta", {

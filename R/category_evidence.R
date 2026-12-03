@@ -516,10 +516,10 @@ render_lisa_category_evidence <- function(evidence, output_dir, formats = "png",
     path <- file.path(table_dir, paste0(name, ".tsv"))
     lisa_guarded_write(path, function(target) {
       empty <- lisa_category_evidence_overlaps(evidence, "", kind)
-      utils::write.table(empty, target, sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
+      utils::write.table(lisa_tsv_safe_fields(empty), target, sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
       for (id in evidence$categories$category_id) {
         lisa_category_evidence_overlaps(evidence, id, kind, displayed = overlap_export == "displayed",
-          emit = function(chunk) utils::write.table(chunk, target, sep = "\t", quote = FALSE,
+          emit = function(chunk) utils::write.table(lisa_tsv_safe_fields(chunk), target, sep = "\t", quote = FALSE,
             row.names = FALSE, col.names = FALSE, append = TRUE, na = "NA"))
       }
     })

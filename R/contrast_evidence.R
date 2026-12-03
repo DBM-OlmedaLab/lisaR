@@ -386,7 +386,7 @@ render_lisa_contrast_evidence <- function(evidence, output_dir, formats = "png",
   })
   html <- sub("<!-- CONTRAST_DATA -->", paste0('<script type="application/json" id="contrast-evidence-data">', json, '</script>'), html, fixed = TRUE)
   shell_metadata <- evidence$metadata
-  shell_metadata$positive_contrast <- "A minus B (descriptive)"
+  shell_metadata$positive_contrast <- "A minus B"
   html <- lisa_present_evidence_html(html, output_dir, shell_metadata,
     active = "contrasts", main_id = "contrast-evidence-main")
   path <- file.path(output_dir, "index.html")

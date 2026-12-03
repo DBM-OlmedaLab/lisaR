@@ -193,12 +193,12 @@ lisa_explore_assert_default_root_usable <- function(root) {
 #' @export
 #'
 #' @examples
-#' # Opening a workspace requires a completed run; the sample project is
-#' # offline, so the prerequisite run is kept interactive.
-#' if (interactive()) {
-#'   ws <- lisa_explore_open(run_dir)
-#'   ws$root
-#' }
+#' # A tiny saved-run skeleton, with no analyses or queued figures.
+#' run_dir <- tempfile("lisa-empty-run-")
+#' dir.create(run_dir)
+#' writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+#' ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
+#' ws$root
 lisa_explore_open <- function(run_dir, extension_root = NULL) {
   source_run <- lisa_assert_run_tree_safe(run_dir)
   manifest_path <- file.path(source_run, "run_manifest.tsv")

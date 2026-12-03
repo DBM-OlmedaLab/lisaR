@@ -6,7 +6,7 @@ lisa_write_figure_source_tsv <- function(x, path) {
   for (name in encoded) x[[name]] <- vapply(x[[name]],function(v)
     as.character(jsonlite::toJSON(v,auto_unbox=TRUE,na="null")),character(1))
   if(length(encoded)) x$encoded_text_columns <- paste(encoded,collapse=";")
-  if(inherits(path,"connection")) utils::write.table(x,path,sep="\t",quote=FALSE,
+  if(inherits(path,"connection")) utils::write.table(lisa_tsv_safe_fields(x),path,sep="\t",quote=FALSE,
     row.names=FALSE,col.names=TRUE,na="") else write_lisa_tsv(x,path)
 }
 

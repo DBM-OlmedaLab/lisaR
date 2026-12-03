@@ -122,8 +122,9 @@ contrast_row <- function(project_dir, contrast_id) {
 
 paths_for <- function(project_dir, row, universe) {
   contrast_name <- paste(row$contrast_id, row$output_id, sep = "_")
-  out_dir <- file.path(project_dir, "outputs", "gene_level", "category_contrasts", contrast_name, paste0("collection_", universe))
-  prefix <- paste(row$output_id, universe, "contrast_gene_level", sep = "_")
+  layout <- lisaR:::lisa_contrast_gene_layout(row, universe, project_dir)
+  out_dir <- file.path(project_dir, layout$relative)
+  prefix <- layout$prefix
   painter_dir <- file.path(out_dir, "contrast_kegg_pathway_painter")
   painter_data_dir <- file.path(painter_dir, "painter_data")
   list(

@@ -23,7 +23,7 @@
 # submitted for rendering in this milestone.
 lisa_explore_catalog_products <- function() {
   c("member_gene_sets", "gene_cards", "volcano", "heatmap", "kegg",
-    "kegg_pathway_map", "contrast_profile", "contrast_heatmap",
+    "kegg_pathway_map", "contrast_profile", "contrast_heatmap", "gene_contacts",
     lisa_explore_h3_products())
 }
 
@@ -43,7 +43,7 @@ lisa_explore_generatable_products <- function() {
 }
 
 lisa_explore_collection_products <- function() {
-  c("de_recurrent_genes", "contrast_paired_heatmap",
+  c("de_recurrent_genes", "gene_contacts", "contrast_paired_heatmap",
     "contrast_gene_category_network", "contrast_kegg_map")
 }
 
@@ -58,6 +58,7 @@ lisa_explore_product_needs_category <- function(product) {
 
 lisa_explore_product_unit_type <- function(product) {
   switch(as.character(product),
+    gene_contacts = ,
     de_recurrent_genes = "single_de",
     contrast_gene_card = ,
     contrast_paired_heatmap = ,
@@ -142,8 +143,10 @@ lisa_explore_scalar <- function(value, field, required = TRUE) {
 #'   `"single_de"`.
 #' @param contrast_id Contrast identifier; required when `unit_type` is
 #'   `"contrast"`.
-#' @param entity Optional concrete entity, such as a KEGG map identifier.
-#' @param variant Optional explicit variant, such as a heatmap scale.
+#' @param entity Concrete entity, such as a KEGG map identifier. Required for
+#'   KEGG pathway maps; optional otherwise.
+#' @param variant Explicit variant, such as a heatmap scale. Required for
+#'   heatmap and network products; optional otherwise.
 #' @return An object of class `lisa_figure_request`.
 #' @export
 #'

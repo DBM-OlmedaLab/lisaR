@@ -102,11 +102,11 @@ test_that("SCI-201 pipeline materialization preserves per-file expression scales
   dir.create(root)
   env <- audit_heatmap_functions()
   de_path <- file.path(root, "de.tsv")
-  write_lisa_tsv(data.frame(symbol = c("A", "B"), log2FC = c(2, -1),
+  write_lisa_tsv(data.frame(symbol = c("GENE01", "GENE02"), log2FC = c(2, -1),
                             padj = c(.01, .2), rank_value = c(2, -1)), de_path)
   files <- file.path(root, c("expression.tsv", "expression.log2.tsv", "counts.tsv"))
   for (path in files) {
-    write_lisa_tsv(data.frame(symbol = "A", S1 = 1, S2 = 3, S3 = 7), path)
+    write_lisa_tsv(data.frame(symbol = "GENE01", S1 = 1, S2 = 3, S3 = 7), path)
   }
   make_row <- function(id, generic, vst = "", counts = "") {
     list(analysis_id = id, de_path = de_path, species = "Homo sapiens",
@@ -131,9 +131,9 @@ test_that("SCI-201 pipeline materialization preserves per-file expression scales
         src <- env$discover_matrix_source(paths, cfg)
         mat <- env$filter_expression_matrix_samples(env$read_expression_matrix(src$path, src), paths, cfg)
         result <- env$build_category_matrix(
-          data.frame(symbol = "A", category_id = "CAT", in_gsea_leading_edge_bool = TRUE,
+          data.frame(symbol = "GENE01", category_id = "CAT", in_gsea_leading_edge_bool = TRUE,
                      min_source_padj = .01),
-          data.frame(symbol = "A", log2FC = 2, padj = .01), mat, "CAT", cfg)
+          data.frame(symbol = "GENE01", log2FC = 2, padj = .01), mat, "CAT", cfg)
         list(source = src, values = result)
       })
       explicit <- list(analysis_id = "independent", expression_matrix = idx$vst_matrix_path[[3L]])

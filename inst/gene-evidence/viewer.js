@@ -149,6 +149,8 @@
     row.pathway = data.pathways[row.pathway]; row.symbol = symbols[state.gene]; row.tier = data.metadata.tier;
     row.leading_edge = leadingStatus(index); return row;
   }
+  const contacts = new Map((data.gene_contacts || []).map(unit =>
+    [JSON.stringify([unit.analysis_id, unit.collection]), unit.href]));
   function showSets() {
     const body = baseTable(el('set-table'), ['Analysis', 'Collection', 'Gene set', 'NES', 'GSEA FDR', 'Significant', 'Leading edge', 'LISA categories / evidence', 'Evaluation state']);
     const visible = state.rows.slice(state.page * pageSize, (state.page + 1) * pageSize);
@@ -164,9 +166,17 @@
         link.href = `../evidence/${encodeURIComponent(row.analysis_id)}/${encodeURIComponent(row.collection)}/index.html?${query}`;
         category.append(link);
       }); else category.textContent = 'unclassified (table only)';
+      const viewer = contacts.get(JSON.stringify([row.analysis_id, row.collection]));
+      if (viewer) {
+        const query = new URLSearchParams({gene: row.symbol,
+          direction: row.NES < 0 ? 'negative' : 'positive'});
+        const link = create('a', 'Gene contacts', 'category-link');
+        link.href = viewer + '?' + query;
+        category.append(link);
+      }
       tr.append(category, create('td', row.evaluable ? 'evaluated' : row.eligibility_status)); body.append(tr);
     });
-    if (!visible.length) { const row = create('tr'); const cell = create('td', 'No member gene sets match these filters. This does not imply no biological effect.', 'empty'); cell.colSpan = 9; row.append(cell); body.append(row); }
+    if (!visible.length) { const row = create('tr'); const cell = create('td', 'No member gene sets match these filters.', 'empty'); cell.colSpan = 9; row.append(cell); body.append(row); }
     const total = state.rows.length; const pages = Math.max(1, Math.ceil(total / pageSize));
     el('page-state').textContent = `Page ${state.page + 1} of ${pages} · ${visible.length} of ${total} matching rows shown`;
     el('previous').disabled = state.page === 0; el('next').disabled = state.page + 1 >= pages;
@@ -203,7 +213,7 @@
     const symbol = symbols[index]; el('gene-title').textContent = symbol; el('gene-query').value = symbol;
     state.deRows = (deIndex.get(index) || []).map(i => ({...Object.fromEntries(data.de_columns.map(key => [key, key === 'symbol' ? symbol : de[key][i]])), positive_contrast: analyses.get(de.analysis_id[i])}));
     const identifiers = [...new Set(state.deRows.filter(row => !['rowname','rownames','.rownames'].includes((row.gene_id_source || '').toLowerCase())).map(row => row.gene_id).filter(Boolean))];
-    el('identifier-summary').textContent = `Exact symbol: ${symbol} · Recorded biological identifiers: ${identifiers.length ? identifiers.join(', ') : 'none available beyond symbol'}. Input row indexes are labelled separately and are not searchable gene aliases. All distinct DE rows are retained.`;
+    el('identifier-summary').textContent = `Exact symbol: ${symbol} · Recorded biological identifiers: ${identifiers.length ? identifiers.join(', ') : 'none available beyond symbol'}. Search by exact symbol or biological identifier; source row indexes are labelled separately. All distinct DE rows are retained.`;
     el('search-state').textContent = `Selected exact symbol ${symbol}.`;
     const body = baseTable(el('de-table'), ['Analysis', 'Input identifier / row ID', 'Positive contrast means', 'log2 fold change', 'Rank value', 'Test statistic', 'DE P value', 'DE FDR', 'DE significance']);
     [...analyses.keys()].forEach(analysis => {
@@ -217,7 +227,7 @@
         tr.append(create('td', finite(row.de_fdr) && row.de_fdr >= 0 && row.de_fdr <= 1 ? (row.de_fdr <= data.metadata.de_padj_cutoff ? 'yes' : 'no') : 'unavailable')); body.append(tr);
       });
     });
-    el('de-state').textContent = 'Red = positive gene effect; blue = negative; grey = unavailable. A ranking is shown as a test statistic only when the recorded source-column mapping explicitly identifies it as such. Rows missing from standardised DE remain unavailable even when the gene belongs to a significant set.';
+    el('de-state').textContent = 'Red = positive gene effect; blue = negative; grey = unavailable. The statistic column uses the recorded test statistic; rank values appear separately. Grey marks unavailable DE measurements.';
     filterSets();
   }
   function search(query) {
@@ -227,13 +237,13 @@
     const exact = new Set(idIndex.get(query) || []); if (symbolIndex.has(query)) exact.add(symbolIndex.get(query));
     if (exact.size === 1) { selectGene([...exact][0]); return; }
     let candidates = [...exact];
-    if (exact.size) el('search-state').textContent = `Ambiguous exact query: ${exact.size} symbols match. Choose the intended symbol; evidence is not merged.`;
+    if (exact.size) el('search-state').textContent = `Ambiguous exact query: ${exact.size} symbols match. Choose the intended symbol to see its evidence.`;
     else {
       const lower = query.toLowerCase(); const suggestions = new Set();
       symbols.forEach((symbol, i) => { if (symbol.toLowerCase().includes(lower)) suggestions.add(i); });
       idIndex.forEach((indices, id) => { if (id.toLowerCase().includes(lower)) indices.forEach(index => suggestions.add(index)); });
       candidates = [...suggestions];
-      el('search-state').textContent = candidates.length ? `No exact match. ${candidates.length} case-insensitive / partial suggestions; choose explicitly (up to 50 displayed).` : 'No recorded exact symbol, identifier or partial match. No aliases have been inferred.';
+      el('search-state').textContent = candidates.length ? `No exact match. ${candidates.length} case-insensitive / partial suggestions; choose explicitly (up to 50 displayed).` : 'No recorded exact symbol, identifier or partial match.';
     }
     candidates.sort((a, b) => symbols[a].localeCompare(symbols[b])).slice(0, 50).forEach(index => {
       const button = create('button', symbols[index], 'match'); button.type = 'button'; button.addEventListener('click', () => selectGene(index)); el('matches').append(button);

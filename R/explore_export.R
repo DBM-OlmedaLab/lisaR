@@ -186,6 +186,30 @@ lisa_explore_attach_presentation <- function(staging, presentation) {
 }
 
 
+# Only the pages deliberately rewritten above and newly attached components get
+# new receipts. Preserve all other source receipts so tampering is still refused.
+lisa_explore_refresh_shareable_manifest <- function(staging, attachment) {
+  path <- file.path(staging, "shareable_report_manifest.tsv")
+  if (!file.exists(path)) return(invisible(NULL))
+  manifest <- read_lisa_tsv(path)
+  extension <- list.files(file.path(staging, "explore_extensions"), recursive = TRUE)
+  added <- c("report_presentation.tsv", attachment$stylesheet, attachment$script,
+             file.path("explore_extensions", extension))
+  added <- added[!is.na(added) & nzchar(added)]
+  added <- added[file.exists(file.path(staging, added))]
+  changed <- unique(c(attachment$pages, added))
+  manifest <- manifest[!manifest$relative_path %in% changed, , drop = FALSE]
+  if (length(changed)) {
+    records <- data.frame(relative_path = changed, role = "component",
+      bytes = as.character(file.info(file.path(staging, changed))$size),
+      sha256 = vapply(file.path(staging, changed), lisa_sha256_file, character(1)),
+      integrity = "sha256", stringsAsFactors = FALSE)
+    manifest <- rbind(manifest, records)
+  }
+  write_lisa_tsv(manifest[order(manifest$relative_path), , drop = FALSE], path)
+  invisible(path)
+}
+
 lisa_explore_absolute_reference_pattern <- function() paste0(
   "(?i)(?:href|src|srcset|action|data|poster)\\s*=\\s*[\"']\\s*",
   "(?:[A-Za-z][A-Za-z0-9+.-]*:|//|/|\\\\\\\\)")
@@ -403,8 +427,20 @@ lisa_explore_guarded_copy_tree <- function(source_root, staging,
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_export(ws, file.path(ws$root, "exports", "bundle-001"))
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_export(ws, tempfile("lisa-bundle-"))
 #' }
 lisa_explore_export <- function(ws, destination, format = c("dir", "zip"),
                                 allow_absolute_references = FALSE,
@@ -589,6 +625,7 @@ lisa_explore_export <- function(ws, destination, format = c("dir", "zip"),
   # the user will open. Touches only `staging`; `ws$source_run` is never opened
   # for writing here or anywhere else in this function.
   attachment <- lisa_explore_attach_presentation(staging, presentation)
+  lisa_explore_refresh_shareable_manifest(staging, attachment)
 
   # --- portability checks, enforced rather than merely counted -------------
   # Evaluated before `lisa_explore_relative_paths()`, which uses the guarded scan

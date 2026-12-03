@@ -14,7 +14,10 @@ lisa_explore_poll(ws, job_id = NULL, dispatch = TRUE)
 \description{Reconciles each job with its owning process before reporting, so an orphaned
 job is reported as failed rather than as running or available.}
 \examples{
-if (interactive()) {
-lisa_explore_poll(ws)
-}
+# A tiny saved-run skeleton, with no analyses or queued figures.
+run_dir <- tempfile("lisa-empty-run-")
+dir.create(run_dir)
+writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
+lisa_explore_poll(ws, dispatch = FALSE)
 }

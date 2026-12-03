@@ -4,7 +4,7 @@ Use the online walkthrough for the cohort, study design, prepared-input
 commands, reconstruction route and selected integrated FULL report:
 
 ```r
-browseURL("https://olmedalab.org/lisaR/reader/riaz-gse91061-worked-example.html?lang=en")
+browseURL("https://olmedalab.org/lisaR/reader/riaz-example.html?lang=en")
 ```
 
 The prepared tutorial runs two DE inputs, PRE and ON, and one descriptive

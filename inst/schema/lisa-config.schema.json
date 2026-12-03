@@ -266,6 +266,78 @@
         }
       }
     },
+    "gene_contacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "similarity": {
+          "enum": [
+            "jaccard",
+            "overlap"
+          ],
+          "default": "jaccard"
+        },
+        "min_similarity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.35
+        },
+        "min_intersection": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 1
+        },
+        "linkage": {
+          "enum": [
+            "ward.D",
+            "ward.D2",
+            "single",
+            "complete",
+            "average",
+            "mcquitty",
+            "median",
+            "centroid"
+          ],
+          "default": "average"
+        },
+        "cut_height": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.65
+        },
+        "core_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5
+        },
+        "core_singletons": {
+          "type": "boolean",
+          "default": true
+        },
+        "categories": {
+          "enum": [
+            "significant",
+            "all"
+          ],
+          "default": "significant"
+        },
+        "gene_order": {
+          "enum": [
+            "recurrence",
+            "specificity"
+          ],
+          "default": "recurrence"
+        }
+      }
+    },
     "report": {
       "type": "object",
       "additionalProperties": false,
@@ -738,6 +810,11 @@
         },
         "analysis_b": {
           "type": "string"
+        },
+        "expected_direction": {
+          "type": "string",
+          "enum": ["all", "same", "opposite"],
+          "default": "all"
         },
         "contrast_label": {
           "type": "string"

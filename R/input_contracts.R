@@ -13,7 +13,7 @@ lisa_config_allowed_keys <- function(section) {
     top_level = c(
       "schema_version", "pipeline", "project", "collections", "single_de",
       "de_index", "de_index_path", "contrasts", "contrast_index",
-      "contrast_index_path", "source_data", "allowlisted_source_paths", "report"
+      "contrast_index_path", "source_data", "allowlisted_source_paths", "report", "gene_contacts"
     ),
     pipeline = c(
       "schema_version", "profile", "evidence_mode", "evidence",
@@ -66,7 +66,7 @@ lisa_config_allowed_keys <- function(section) {
     ),
     contrast = c(
       "contrast_id", "output_id", "analysis_a", "analysis_b", "contrast_label",
-      "comparison", "positive_direction"
+      "comparison", "positive_direction", "expected_direction"
     ),
     stop("Unknown configuration section: ", section, call. = FALSE)
   )
@@ -559,6 +559,14 @@ lisa_validate_pipeline_config <- function(cfg, strict = TRUE) {
   if (!profile %in% allowed_profiles) lisa_structural_error("LISA-CONFIG-002", "pipeline.profile", profile,
     "unsupported or missing scientific profile", paste(allowed_profiles, collapse = ", "),
     "Declare the profile appropriate to the input modality.")
+  sufficiency_action <- lisa_config_get(pipeline, "sufficiency_action", "warn")
+  if (!is.character(sufficiency_action) || length(sufficiency_action) != 1L ||
+      is.na(sufficiency_action) ||
+      !sufficiency_action %in% c("warn", "error", "ignore_with_reason")) {
+    lisa_structural_error("LISA-PREFLIGHT-005", "pipeline.sufficiency_action",
+      paste(sufficiency_action, collapse = ","), "unsupported sufficiency action",
+      "warn, error, or ignore_with_reason", "Choose an approved action.")
+  }
   evidence <- lisa_evidence_contract(lisa_config_get(pipeline, "evidence_mode", ""), lisa_config_get(pipeline, "evidence", NULL))
   policies <- lisa_config_get(pipeline, "duplicate_policies", NULL)
   keys <- c("de_table_duplicate_policy", "matrix_duplicate_policy", "mapped_id_collision_policy")
@@ -614,6 +622,7 @@ lisa_validate_pipeline_config <- function(cfg, strict = TRUE) {
       lisa_config_get(pipeline, "gsea_padj_cutoff", 0.25)
     ),
     report = lisa_validate_report_config(cfg, strict = strict),
+    gene_contacts = lisa_gene_contacts_config(lisa_config_get(cfg, "gene_contacts", list()), strict),
     ora = lisa_config_option(pipeline, "run_ora", FALSE),
     hallmarks = hallmarks,
     kegg_maps = kegg_maps, kegg_access_mode = kegg_access_mode,
@@ -663,7 +672,7 @@ lisa_validate_duplicate_policy <- function(policy, field) {
   value
 }
 
-lisa_preflight_de_table <- function(de_table, profile, evidence_mode, columns = list(), duplicate_policy, file = NULL, warning_action = "warn", ignore_reason = "") {
+lisa_preflight_de_table <- function(de_table, profile, evidence_mode, columns = list(), duplicate_policy, file = NULL, warning_action = "warn", ignore_reason = "", resource_genes = NULL, analysis_id = "analysis") {
   df <- if (is.character(de_table) && length(de_table) == 1) read_lisa_tsv(de_table) else de_table
   id_col <- columns$id %||% columns$symbol %||% "symbol"
   effect_col <- columns$effect %||% columns$logfc %||% "log2FoldChange"
@@ -686,7 +695,9 @@ lisa_preflight_de_table <- function(de_table, profile, evidence_mode, columns = 
     "ranking cannot be interpreted numerically", "at least one finite numeric rank", "Provide a numeric ranking column.", file = file)
   resolution <- lisa_resolve_duplicates(df, id_col, duplicate_policy,
     input_class = "de_table", file = file, columns = list(padj = significance_col, rank = rank_col))
-  warnings <- lisa_sufficiency_messages(profile, length(unique(resolution$data[[id_col]])))
+  n_features <- if (is.null(resource_genes)) length(unique(resolution$data[[id_col]])) else
+    lisa_check_identifier_overlap(resolution$data[[id_col]], resource_genes, analysis_id)
+  warnings <- lisa_sufficiency_messages(profile, n_features)
   lisa_handle_preflight_warnings(warnings, warning_action, ignore_reason)
   list(data = resolution$data, duplicate_resolution = resolution$evidence, warnings = warnings, evidence = contract)
 }
@@ -954,4 +965,17 @@ lisa_contrast_modality <- function(row, index) {
   n <- length(intersect(genes(a), genes(b)))
   paste0("A: ", a$profile, "; B: ", b$profile, ". Shared genes: ", n,
     ". Cross-modality comparison: ranking metrics differ between layers; category profiles are compared descriptively.")
+}
+
+# Use the same case normalization as ranking; do not map identifiers or filter data.
+lisa_check_identifier_overlap <- function(genes, resource_genes, analysis_id) {
+  clean <- function(x) unique(as.character(x)[!is.na(x) & nzchar(as.character(x))])
+  genes <- clean(genes)
+  resource_genes <- clean(resource_genes)
+  matched <- sum(unique(toupper(genes)) %in% toupper(resource_genes))
+  if (matched == 0L) stop(sprintf(
+    "LISA-INPUT-001: Analysis %s has %d genes in the table and 0 matching the gene-set resource. Table examples: %s; resource examples: %s.",
+    analysis_id, length(genes), paste(head(genes, 3L), collapse = ", "),
+    paste(head(resource_genes, 3L), collapse = ", ")), call. = FALSE)
+  matched
 }

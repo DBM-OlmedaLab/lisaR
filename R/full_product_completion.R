@@ -239,13 +239,17 @@ lisa_complete_full_products <- function(project_dir, kegg_maps = FALSE,
     species <- unique(as.character(de$species[de$analysis_id %in% c(row$contrast_a, row$contrast_b)]))
     for (dir in dirs) {
       collection <- sub("^collection_", "", basename(dir))
-      gene <- file.path(root, "outputs/gene_level/category_contrasts", owner, basename(dir))
+      layout <- lisa_contrast_gene_layout(row, collection, root)
+      gene <- file.path(root, layout$relative)
+      empty <- file.path(gene, paste0(layout$prefix, "_paired_gene_products_empty.tsv"))
       args <- c("--project-dir", root, "--contrast-id", as.character(row$contrast_id), "--universe", collection)
       family(owner, collection, "paired_gene_products", gene,
         "build_contrast_gene_level_product.R", args,
-        image_pattern = "(_contrast_category_card|_paired_gene_heatmap)[.]png$")
+        empty_receipt = empty,
+        image_pattern = "(_card|_contrast_category_card|_paired_gene_heatmap)[.]png$")
       family(owner, collection, "gene_category_network", file.path(gene, "contrast_gene_category_network"),
-        "build_contrast_gene_category_network.R", args)
+        "build_contrast_gene_category_network.R", args,
+        empty_receipt = empty)
       if (kegg_maps) {
         if (length(species) != 1L) stop("KEGG contrast requires one consistent species.", call. = FALSE)
         family(owner, collection, "kegg_maps", file.path(gene, "contrast_kegg_pathway_painter"),

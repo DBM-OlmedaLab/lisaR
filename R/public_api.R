@@ -59,8 +59,18 @@
 #'   `c(minuend = "ON", subtrahend = "PRE")`. A list of such pairs declares
 #'   several contrasts. The orientation is never taken from the order of `de`.
 #' @param contrast_label,contrast_positive_direction Optional wording for the
-#'   contrast. The default restates the declared orientation and claims no
+#'   contrast. In a study configuration, each item in `contrasts` may also set
+#'   `expected_direction` to `"all"` (default), `"same"`, or `"opposite"` to choose
+#'   the initial direction view of the joint module cards and the contrast gene
+#'   table. The default wording restates the declared orientation and claims no
 #'   statistical significance for any category.
+#' @param contrast_direction Initial direction view for the joint module cards
+#'   and contrast gene table: `"all"` (default), `"same"` or `"opposite"`.
+#'   Requires `contrast` and applies to every contrast declared there.
+#' @param gene_contacts `TRUE` to build gene contacts, `FALSE` to leave them off
+#'   (the default), or a named list of options from the
+#'   [gene contacts configuration block][lisa_configuration]. A list enables
+#'   gene contacts unless it sets `enabled = FALSE`.
 #' @param collections Gene-set collections to analyse. Defaults to the
 #'   registered analysis collections.
 #' @param mode `"standard"` (default) or `"full"`. `"full"` writes one report in
@@ -80,6 +90,9 @@
 #' @param workers Worker processes for the pipeline.
 #' @param dry_run Whether to plan the run instead of computing it. A dry run
 #'   writes the output plan, performs no enrichment and promises no report.
+#'   In the simple form with `de`, the default `NULL` runs the analysis. A
+#'   configuration file or list decides through `pipeline.dry_run`, which is
+#'   `TRUE` when the key is omitted.
 #' @param resources Optional resource selection. `"core"` or `"expanded"`
 #'   chooses the dictionary tier; a named list with any of `dictionary`,
 #'   `term2gene` and `category_map` names registered resources explicitly.
@@ -114,34 +127,19 @@
 #' @export
 #'
 #' @examples
-#' project <- lisa_init_project(tempfile("lisa-plan-project-"))
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
 #' config <- file.path(project, "study.yml")
-#' plan <- yaml::read_yaml(config)
-#' plan$pipeline$output_dir <- "results/example"
-#' plan$pipeline$dry_run <- TRUE
-#' plan$pipeline$sufficiency_action <- "ignore_with_reason"
-#' plan$pipeline$sufficiency_ignore_reason <- "Synthetic sample fixture."
-#' yaml::write_yaml(plan, config)
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
 #' result <- run_lisa(config)
 #' result$gate
-#'
-#' # The simple form. Running it needs the installed semantic resources, so the
-#' # call itself stays interactive.
-#' results <- data.frame(
-#'   symbol = c("GENE01", "GENE02", "GENE03"),
-#'   log2FoldChange = c(1.2, -0.8, 0.2),
-#'   stat = c(4.1, -2.6, 0.5),
-#'   pvalue = c(1e-4, 0.01, 0.6),
-#'   padj = c(1e-3, 0.04, 0.8)
-#' )
-#' if (interactive()) {
-#'   run <- run_lisa(
-#'     de = results,
-#'     output_dir = tempfile("lisa-study-"),
-#'     species = "Homo sapiens",
-#'     positive_direction = "higher in treated than in control"
-#'   )
-#'   run$reports
 #' }
 run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
                      species = NULL, positive_direction = NULL, method = NULL,
@@ -150,7 +148,8 @@ run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
                      mode = NULL, png = NULL, svg = NULL, pdf = NULL,
                      tables = NULL, recipes = NULL, title = NULL,
                      workers = NULL, dry_run = NULL, resources = NULL,
-                     pipeline = NULL, report = NULL) {
+                     pipeline = NULL, report = NULL, gene_contacts = NULL,
+                     contrast_direction = NULL) {
   extra <- names(list(...))
   if (length(list(...))) {
     stop("LISA-RUN-ARGS-003 unknown argument(s): ",
@@ -166,7 +165,8 @@ run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
     collections = collections, mode = mode, png = png, svg = svg, pdf = pdf,
     tables = tables, recipes = recipes, title = title, workers = workers,
     dry_run = dry_run, resources = resources, pipeline = pipeline,
-    report = report
+    report = report, gene_contacts = gene_contacts,
+    contrast_direction = contrast_direction
   ))
   if (is.null(config)) {
     if (!length(supplied)) {
@@ -183,7 +183,8 @@ run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
       flags = list(mode = mode, png = png, svg = svg, pdf = pdf,
                    tables = tables, recipes = recipes),
       title = title, workers = workers, dry_run = dry_run,
-      resources = resources, pipeline = pipeline, report = report
+      resources = resources, pipeline = pipeline, report = report,
+      gene_contacts = gene_contacts, contrast_direction = contrast_direction
     ))
   }
   if (length(supplied)) {
@@ -243,8 +244,9 @@ lisa_assert_execution_ready <- function(validation) {
 #'   containing the equivalent structure.
 #' @param check_files Whether to verify referenced input files and resolve all
 #'   three registered semantic resources against the active species, registry
-#'   and managed cache. `FALSE` performs structural prevalidation only and
-#'   cannot establish execution readiness.
+#'   and managed cache. `FALSE` checks the structure of the configuration and
+#'   the installed package dependencies, but not input files or resources, so
+#'   it cannot establish execution readiness.
 #' @param strict Whether unknown configuration keys, including nested analysis,
 #'   contrast, duplicate-policy and report keys, are errors. Setting this to
 #'   `FALSE` only ignores unknown keys during validation; known fields and
@@ -455,16 +457,16 @@ validate_lisa_config <- function(config, check_files = TRUE, strict = TRUE) {
 #'   sandbox or a hard memory-safety boundary for hostile RDS files. This
 #'   argument is after `...` and therefore must always be named explicitly.
 #'
-#' @return A list containing `comparison_name`, `output_dir`, ranking QC, GSEA
-#'   and ORA tables, category summaries, and trusted-input receipt details when
-#'   applicable.
+#' @return With one collection in `universes`, a list containing
+#'   `comparison_name`, `output_dir`, ranking QC, GSEA and ORA tables, category
+#'   summaries, and trusted-input receipt details when applicable. With several
+#'   collections, as by default, a named list with one such list per
+#'   collection, each written to its own `collection_<name>` subfolder.
 #' @export
 #'
 #' @examples
 #' # The installed sample data make this complete example offline. The
-#' # calculation is left for an interactive session because it creates a full
-#' # set of scientific tables and figures.
-#' if (interactive()) {
+#' # calculation uses only the bundled synthetic resources.
 #'   de_path <- system.file(
 #'     "examples", "quick-start", "data", "de_a.tsv",
 #'     package = "lisaR"
@@ -492,7 +494,6 @@ validate_lisa_config <- function(config, check_files = TRUE, strict = TRUE) {
 #'   )
 #'   de_result$output_dir
 #'   names(de_result$summaries)
-#' }
 run_lisa_de <- function(input, output_dir, comparison_name = NULL,
                         species = "Homo sapiens", symbol_col = NULL,
                         rank_col = NULL, logfc_col = NULL, pvalue_col = NULL,
@@ -564,35 +565,34 @@ run_lisa_de <- function(input, output_dir, comparison_name = NULL,
 #'   GSEA member tables are required; legacy summary-only inputs retain their
 #'   plots and explicitly record unavailable distribution variants.
 #'
-#' @return A list containing `comparison_name`, `output_dir`, `universe`, the
-#'   contrast `summary`, and plot/input manifests.
+#' @return With one collection in `universes`, a list containing
+#'   `comparison_name`, `output_dir`, `universe`, the contrast `summary`, and
+#'   plot/input manifests. With several collections, as by default, a named
+#'   list with one such list per collection.
 #' @export
 #'
 #' @examples
-#' # A contrast consumes two completed single-analysis directories. The
-#' # sample project is fully offline; execution is interactive because the
-#' # prerequisite analyses create scientific results and figures.
-#' if (interactive()) {
-#'   project <- lisa_init_project(tempfile("lisa-contrast-project-"))
-#'   result <- run_lisa(file.path(project, "study.yml"))
-#'   analyses <- utils::read.delim(
-#'     file.path(result$output_dir, "single_de_status.tsv"),
-#'     check.names = FALSE,
-#'     stringsAsFactors = FALSE
-#'   )
-#'   contrast <- run_lisa_contrast(
-#'     contrast_a = analyses$output_dir[analyses$analysis_id == "response_a"],
-#'     contrast_b = analyses$output_dir[analyses$analysis_id == "response_b"],
-#'     output_dir = tempfile("lisa-contrast-example-"),
-#'     comparison_name = "response_a_vs_b",
-#'     contrast_a_label = "Response A",
-#'     contrast_b_label = "Response B",
-#'     universes = "GOBP-C2",
-#'     export_formats = "tsv",
-#'     verbose = FALSE
-#'   )
-#'   contrast$output_dir
-#'   head(contrast$summary)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' analyses <- utils::read.delim(file.path(result$output_dir, "single_de_status.tsv"))
+#' contrast <- run_lisa_contrast(
+#'   contrast_a = analyses$output_dir[analyses$analysis_id == "response_a" &
+#'                                     analyses$collection == "GOBP-C2"],
+#'   contrast_b = analyses$output_dir[analyses$analysis_id == "response_b" &
+#'                                     analyses$collection == "GOBP-C2"],
+#'   output_dir = tempfile("lisa-contrast-"), comparison_name = "response_a_vs_b",
+#'   contrast_a_label = "Response A", contrast_b_label = "Response B",
+#'   universes = "GOBP-C2", export_formats = "tsv", verbose = FALSE
+#' )
+#' head(contrast$summary)
 #' }
 run_lisa_contrast <- function(contrast_a, contrast_b, output_dir,
                               comparison_name = NULL,
@@ -618,10 +618,12 @@ run_lisa_contrast <- function(contrast_a, contrast_b, output_dir,
 #' @export
 #'
 #' @examples
-#' project <- lisa_init_project(tempfile("lisa-verify-project-"))
+#' # Windows limits the length of file paths, so the example uses a short folder.
+#' example_tmp <- if (.Platform$OS.type == "windows") path.expand("~") else tempdir()
+#' project <- lisa_init_project(tempfile("lv-", tmpdir = example_tmp))
 #' config <- file.path(project, "study.yml")
 #' plan <- yaml::read_yaml(config)
-#' plan$pipeline$output_dir <- "results/example"
+#' plan$pipeline$output_dir <- "e"
 #' plan$pipeline$dry_run <- TRUE
 #' plan$pipeline$sufficiency_action <- "ignore_with_reason"
 #' plan$pipeline$sufficiency_ignore_reason <- "Synthetic sample fixture."
@@ -630,6 +632,7 @@ run_lisa_contrast <- function(contrast_a, contrast_b, output_dir,
 #' check <- verify_lisa_run(planned$plan_dir)
 #' check$gate
 #' check$findings
+#' unlink(project, recursive = TRUE)
 verify_lisa_run <- function(run_dir) {
   verify_run(run_dir)
 }

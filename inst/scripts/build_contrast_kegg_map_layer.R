@@ -107,8 +107,9 @@ contrast_row <- function(project_dir, contrast_id) {
 
 paths_for <- function(project_dir, row, universe) {
   contrast_name <- paste(row$contrast_id, row$output_id, sep = "_")
-  out_dir <- file.path(project_dir, "outputs", "gene_level", "category_contrasts", contrast_name, paste0("collection_", universe))
-  prefix <- paste(row$output_id, universe, "contrast_gene_level", sep = "_")
+  layout <- lisaR:::lisa_contrast_gene_layout(row, universe, project_dir)
+  out_dir <- file.path(project_dir, layout$relative)
+  prefix <- layout$prefix
   list(
     contrast_name = contrast_name,
     out_dir = out_dir,

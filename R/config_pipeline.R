@@ -171,7 +171,10 @@ run_lisa_pipeline_from_config <- function(config_path) {
   contrast_index <- resolved_config$contrast_index
   lisa_check_run_paths(output_dir, de_index, contrast_index, collections,
     as.character(lisa_config_get(pipeline, "file_label_prefix", "semantic")),
-    report_contract)
+    report_contract, gene_contacts = validated_config$gene_contacts$enabled,
+    dictionary_tier = lisa_select_pipeline_resource_references(pipeline)$dictionary_tier,
+    dictionary = if (identical(report_contract$mode, "full"))
+      lisa_path_dictionary(pipeline, unique(as.character(de_index$species))) else NULL)
   species <- unique(as.character(de_index$species))
   if (length(species) != 1L) stop("LISA-SPECIES-006 canonical execution requires one declared species per run. Repair: split mixed-species analyses into separate runs.", call. = FALSE)
   dependency_status <- lisa_assert_config_dependencies(
@@ -236,6 +239,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
   contrast_index <- lisa_remap_registered_source_paths(contrast_index, source_manifest)
   lisa_validate_run_identity(de_index, contrast_index)
 
+  resource_genes <- read_lisa_tsv(term2gene_resource$path)$gene_symbol
   preflight <- lapply(seq_len(nrow(de_index)), function(i) {
     row <- de_index[i, , drop = FALSE]
     columns <- list(
@@ -255,7 +259,8 @@ run_lisa_pipeline_from_config <- function(config_path) {
     result <- lisa_preflight_de_table(row$de_path[[1]], row$profile[[1]], validated_config$evidence$mode,
       columns = columns, duplicate_policy = validated_config$duplicate_policies$de_table_duplicate_policy,
       file = row$de_path[[1]], warning_action = as.character(lisa_config_get(pipeline, "sufficiency_action", "warn")),
-      ignore_reason = as.character(lisa_config_get(pipeline, "sufficiency_ignore_reason", "")))
+      ignore_reason = as.character(lisa_config_get(pipeline, "sufficiency_ignore_reason", "")),
+      resource_genes = resource_genes, analysis_id = row$analysis_id[[1]])
     duplicate_path <- file.path(output_dir, "duplicate_resolution", paste0(row$analysis_id[[1]], "_duplicate_resolution.tsv"))
     lisa_guarded_dir_create(dirname(duplicate_path))
     duplicate_audit <- lisa_tag_duplicate_audit(result$duplicate_resolution, "de_table")
@@ -449,6 +454,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
     dry_run = dry_run,
     .presentation = list(
       report_mode = report_contract$mode,
+      gene_contacts = validated_config$gene_contacts,
       report = list(
         mode = report_contract$mode, formats = as.list(report_contract$formats),
         source_data = report_contract$source_data, recipes = report_contract$recipes,
@@ -1034,6 +1040,16 @@ lisa_resolve_config <- function(config, strict = TRUE, config_dir = NULL,
   effective$pipeline$duplicate_policies <- contract$duplicate_policies <- policies
   effective$collections <- as.list(contract$collections)
   add("collections", contract$collections, if (is.null(raw$collections)) "default" else "explicit")
+  if (isTRUE(contract$gene_contacts$enabled)) {
+    effective$gene_contacts <- contract$gene_contacts
+    for (key in names(contract$gene_contacts)) {
+      add(paste0("gene_contacts.", key), contract$gene_contacts[[key]],
+        if (is.null(raw$gene_contacts[[key]])) "default" else "explicit")
+    }
+  } else {
+    # Omitting the block and explicitly disabling it describe the same run.
+    effective$gene_contacts <- NULL
+  }
   effective$report <- contract$report
   effective$report$formats <- as.list(contract$report$formats)
   effective$report$category_nes_variants <- as.list(contract$report$category_nes_variants)
@@ -1049,6 +1065,10 @@ lisa_resolve_config <- function(config, strict = TRUE, config_dir = NULL,
   resolve_index <- function(row_key, alias, path_key, kind, required) {
     rows <- lisa_config_get(raw, row_key, raw[[alias]])
     path <- lisa_config_get(pipeline, path_key, raw[[path_key]])
+    if (identical(kind, "contrast") && is.null(path) && is.list(rows) && !is.data.frame(rows)) {
+      for (entry in rows) if ("expected_direction" %in% names(entry))
+        lisa_contrast_expected_direction(entry$expected_direction, missing_ok = FALSE)
+    }
     if (identical(kind, "analysis") && is.null(path) && !is.null(rows)) {
       raw_rows <- if (is.data.frame(rows)) lapply(seq_len(nrow(rows)), function(i) as.list(rows[i, , drop = FALSE])) else rows
       for (i in seq_along(raw_rows)) {

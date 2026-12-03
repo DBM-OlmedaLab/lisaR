@@ -255,7 +255,19 @@ render_lisa_gene_evidence <- function(evidence, output_dir) {
   for (name in c("analyses", "scopes", "identifiers", "de", "sets", "leading_edges", "memberships", "source_symbols", "provenance")) {
     write_lisa_tsv(evidence[[name]], file.path(table_dir, paste0(name, ".tsv")))
   }
-  json <- jsonlite::toJSON(lisa_gene_evidence_payload(evidence), auto_unbox = TRUE,
+  payload <- lisa_gene_evidence_payload(evidence)
+  project <- lisa_presentation_root(output_dir)
+  if (!is.null(project)) {
+    contacts <- lisa_gene_contacts_catalog(project)
+    contacts <- contacts[contacts$tier == evidence$metadata$tier &
+      file.exists(file.path(project, contacts$path, "index.html")), , drop = FALSE]
+    if (nrow(contacts)) {
+      contacts$href <- vapply(file.path(project, contacts$path, "index.html"),
+        lisa_presentation_relative, character(1L), page_dir = output_dir)
+      payload$gene_contacts <- contacts[c("analysis_id", "collection", "href")]
+    }
+  }
+  json <- jsonlite::toJSON(payload, auto_unbox = TRUE,
     dataframe = "rows", na = "null", null = "null", digits = 17)
   json <- gsub("<", "\\u003c", json, fixed = TRUE)
   root <- system.file("gene-evidence", package = "lisaR")

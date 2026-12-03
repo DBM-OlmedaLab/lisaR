@@ -1,0 +1,358 @@
+---
+title: "Analyse your own results"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{4. Your own results}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+In this guide you run lisaR on the differential-expression results of your
+own study: the table that you, a collaborator or a core facility made with
+DESeq2, limma or edgeR. lisaR starts from that table. It does not repeat the
+differential-expression analysis or change its results.
+
+If you have not used lisaR before, make the example report in
+[Get started](get-started.html) first. It shows what a report looks like and
+checks that lisaR works on your computer.
+
+## What you need
+
+- lisaR installed, as in [Get started](get-started.html).
+- The **complete** results table for one comparison, for example treated
+  versus control. It must have one row for every gene that was tested, not
+  only the significant ones. GSEA looks at where each gene set falls in the
+  whole ranked list of genes, so it needs the genes that did not change too.
+- **Human gene symbols**, such as `CXCL9` or `GZMB`. The gene-set memberships
+  that lisaR prepares in this guide are for human genes. For mouse data, see
+  [The LISA dictionaries, and using your own](dictionaries.html).
+- An internet connection the first time, to download the gene-set
+  memberships (about 44 MB).
+- About 500 MB of free disc space for each report of a typical human
+  RNA-seq table.
+
+## Put the file in a folder
+
+Make a folder for the study, for example `C:/lisa/my-study`, and copy the
+results file you received into it. In this guide the file is called
+`treated_vs_control.xlsx`.
+
+R needs the full path of the file. In File Explorer, right-click the file and
+choose **Copy as path** (on Windows 10, hold Shift while you right-click). You
+get `"C:\lisa\my-study\treated_vs_control.xlsx"`. In R, change each
+backslash to a forward slash:
+`"C:/lisa/my-study/treated_vs_control.xlsx"`.
+
+## Check the columns of your table
+
+Open the table in Excel and look at the column names. lisaR needs five
+values for each gene. The first is the gene symbol, usually in the first
+column, which sometimes has no name. The usual names of the other four depend
+on the software that made the table:
+
+| What it is | DESeq2 | limma | edgeR |
+|---|---|---|---|
+| log2 fold change | `log2FoldChange` | `logFC` | `logFC` |
+| Signed statistic | `stat` | `t` | none; see [Other kinds of results table](#other-kinds-of-results-table) |
+| P value | `pvalue` | `P.Value` | `PValue` |
+| Adjusted P value | `padj` | `adj.P.Val` | `FDR` |
+
+The **signed statistic** is the test statistic of each gene: positive when
+the gene is higher in the first group, negative when it is lower, and further
+from zero when the evidence is stronger. lisaR uses it to put the genes in
+order for GSEA. Do not replace it with the log2 fold change or a P value.
+Exported tables sometimes leave it out. If your DESeq2 or limma table has no
+`stat` or `t` column, ask the person who ran the analysis for the complete
+results table with that column. For edgeR, see
+[Other kinds of results table](#other-kinds-of-results-table).
+
+A DESeq2 table from a likelihood-ratio test (LRT) also has a `stat` column,
+but its values have no sign, so lisaR cannot use it. lisaR cannot tell this
+from the table itself: if you are not sure which test was used, ask. For a
+comparison of two groups, ask for the Wald test results.
+
+Some genes may have an empty statistic or P value, for example genes that
+DESeq2 filtered out. Leave them as they are; do not fill them with zeros.
+lisaR keeps them in its copy of your table and leaves them out of the
+ranking.
+
+Check two more things:
+
+- **Gene identifiers.** If the gene column holds identifiers such as
+  `ENSG00000141510` (Ensembl) instead of symbols such as `TP53`, ask for a
+  table with gene symbols. lisaR does not convert identifiers: with Ensembl
+  identifiers no gene matches the gene sets, and the analysis finds nothing
+  or stops with an error.
+- **Each gene once.** If the same symbol appears in two rows, lisaR stops
+  (see [If it stops](#if-it-stops)). Ask the analyst which row to keep; do
+  not average the two rows.
+
+## Write down the direction of your comparison
+
+A positive log2 fold change means that a gene is higher in one group than in
+the other. Which group that is depends on how the comparison was set up. When
+DESeq2 results are printed in R, the first line states it, for example
+`log2 fold change (MLE): condition treated vs control`; there, positive
+values mean higher in *treated*. If you are not sure, ask the person who ran
+the analysis: with the direction reversed, every result in the report reads
+the wrong way round.
+
+Write the direction as one short sentence, for example
+`"Higher in treated than in control"`. lisaR shows this sentence at the top
+of each results page of the report.
+
+## Prepare the gene-set memberships (once per computer)
+
+The LISA dictionaries say which gene sets belong to which category, but not
+which genes belong to each gene set. Those memberships come from the
+Molecular Signatures Database (MSigDB). lisaR downloads and prepares them
+once; every later analysis reuses them.
+
+Read the [MSigDB terms of use](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp)
+first, and the separate conditions for the KEGG and BioCarta gene sets that
+they point to. Set `accept_terms = TRUE` only if you accept them.
+[Licence and citation](licence-citation.html) explains what they cover.
+
+```{r prepare-msigdb, eval=FALSE}
+library(lisaR)
+prepare_lisa_msigdb_resource(accept_terms = TRUE)
+```
+
+On the computer used to test this guide, the download and preparation took
+about 30 seconds. Running the same line again took less than a second,
+because lisaR found the prepared memberships and did not download them
+again.
+
+If the download is interrupted, R stops with a message that begins
+`LISA-RESOURCE-028 MSigDB 2026.1 download failed`. Check your internet
+connection and run the line again; nothing has been changed.
+
+## Read your table into R
+
+For an Excel file:
+
+```{r read-excel, eval=FALSE}
+de_table <- openxlsx::read.xlsx("C:/lisa/my-study/treated_vs_control.xlsx")
+```
+
+The `openxlsx` package is installed with lisaR. For a `.csv` file:
+
+```{r read-csv, eval=FALSE}
+de_table <- read.csv("C:/lisa/my-study/treated_vs_control.csv")
+```
+
+For a tab-separated `.tsv` or `.txt` file:
+
+```{r read-tsv, eval=FALSE}
+de_table <- read.delim("C:/lisa/my-study/treated_vs_control.tsv")
+```
+
+Then look at what R has read:
+
+```{r look, eval=FALSE}
+names(de_table)
+nrow(de_table)
+head(de_table)
+```
+
+`names()` lists the column names. `nrow()` gives the number of rows, which
+should be the number of genes tested, usually many thousands. `head()` shows
+the first six rows.
+
+If `read.csv()` stops with `more columns than column names`, or `names()`
+shows one long name full of semicolons, the file has semicolons between its
+columns. Excel saves `.csv` files that way on computers set up for a language
+that writes decimals with a comma, such as Spanish. Read it with
+`read.csv2()`, which expects that format:
+
+```{r read-csv2, eval=FALSE}
+de_table <- read.csv2("C:/lisa/my-study/treated_vs_control.csv")
+```
+
+Note the name of the column that holds the gene symbols; you need it in the
+next step. In this guide it is called `Gene`. If the gene symbols are in a
+column without a name, `names()` shows `""` for it. Give it a name:
+
+```{r name-gene, eval=FALSE}
+names(de_table)[1] <- "Gene"
+```
+
+## Run lisaR on your table
+
+```{r run-own, eval=FALSE}
+result <- run_lisa(
+  de = list(treated_vs_control = de_table),
+  output_dir = "C:/lisa/my-study/lisa-report",
+  species = "Homo sapiens",
+  method = "DESeq2",
+  columns = list(symbol = "Gene"),
+  positive_direction = "Higher in treated than in control"
+)
+result$gate
+```
+
+Change these parts for your study:
+
+- `de`: the name before `=` becomes the name of the analysis in the report.
+  Use letters, digits and underscores only, starting with a letter.
+- `output_dir`: a new folder for the report. lisaR creates it and will not
+  write into a folder that already exists.
+- `method`: `"DESeq2"`, `"limma"` or `"edgeR"`, to match your table. lisaR
+  then looks for the column names in the table above.
+- `columns`: the name of your gene column, here `Gene`. If another column has
+  a name that differs from the table above, add it in the same list, for
+  example `columns = list(symbol = "Gene", rank = "Wald_statistic")`.
+- `positive_direction`: your sentence from
+  [Write down the direction](#write-down-the-direction-of-your-comparison).
+
+R prints the same kind of progress lines as in [Get started](get-started.html).
+With a human RNA-seq table of 22,070 genes, the run took about 10 minutes on
+the Linux computer used to test this guide, and the report folder took about
+520 MB of disc space. When it finishes, `result$gate` prints
+`[1] "PASS"`.
+
+lisaR warns if the table has fewer than 5,000 usable genes, and gives a
+stronger warning below 2,000. The analysis still runs. A table that small is
+often not the complete list of tested genes, so check that you have the
+complete table.
+
+## Open the report
+
+```{r open-own, eval=FALSE}
+browseURL(result$report_index)
+```
+
+Read it as you read the example in [Get started](get-started.html). The top of each results page shows your
+direction sentence next to **Positive direction**.
+
+lisaR has written three things in `C:/lisa/my-study/lisa-report`:
+
+| In the folder | What it is |
+|---|---|
+| `results` | The report. Open `results/report_index.html` to read it without R. |
+| `inputs` | Your table as lisaR used it, with a record of which column was used for what. |
+| `study.json` | Every setting of the run, written by lisaR. |
+
+## If it stops
+
+lisaR checks your table and settings before it starts the analysis. If
+something is wrong, it stops with a message that starts with a code. These
+are the messages you are most likely to see:
+
+| The message starts with | What it means | What to do |
+|---|---|---|
+| `LISA-DE-INPUT-004 source column is absent: symbol = …` | lisaR did not find the gene column named after `symbol =`. | Check the name with `names(de_table)` and write it exactly, including capital letters, in `columns = list(symbol = "…")`. |
+| `LISA-DE-INPUT-004 source column is absent: rank = stat` | There is no `stat` column, or it has another name. | Add its name to `columns`, for example `columns = list(symbol = "Gene", rank = "Wald_statistic")`, or ask for the complete table. |
+| `LISA-DUP-004` with `duplicate identifiers` | A gene symbol appears in more than one row; the message gives the rows and the symbol. | Ask the analyst which row is correct. |
+| `LISA-DE-INPUT-010 rank/effect signs conflict` | For some genes the statistic and the log2 fold change have opposite signs, so they do not describe the same comparison. | Check that both columns come from the same comparison. |
+| `LISA-RUN-DE-002 differential-expression table does not exist` | The path to the file is wrong. | Copy the path again as shown in [Put the file in a folder](#put-the-file-in-a-folder). |
+| `LISA-RUN-DEST-001 output_dir must be a new directory` | The report folder already exists. | Choose a new name for `output_dir`. |
+| `LISA-RUN-ARGS-012 declare positive_direction` | The direction sentence is missing. | Add `positive_direction`. |
+
+When lisaR stops at this stage it has written nothing, so you can correct
+the call and run it again with the same `output_dir`. The exception is the
+message that the folder already exists: then choose a new name. For any other message,
+keep the full text and follow [Troubleshooting](troubleshooting.html).
+
+## Analyse two comparisons together
+
+If you have two comparisons, for example responders versus non-responders
+before and during a treatment, lisaR can analyse both and set their category
+profiles side by side. Give each table a name and its own direction
+sentence, and say which profile is subtracted from which.
+
+```{r two-comparisons, eval=FALSE}
+pre_table <- openxlsx::read.xlsx("C:/lisa/my-study/responders_vs_pd_pre.xlsx")
+on_table  <- openxlsx::read.xlsx("C:/lisa/my-study/responders_vs_pd_on.xlsx")
+
+result <- run_lisa(
+  de = list(PRE = pre_table, ON = on_table),
+  output_dir = "C:/lisa/my-study/lisa-pre-on",
+  species = "Homo sapiens",
+  method = "DESeq2",
+  columns = list(symbol = "Gene"),
+  positive_direction = list(
+    PRE = "Higher in responders than in non-responders, before treatment",
+    ON  = "Higher in responders than in non-responders, during treatment"
+  ),
+  contrast = c("ON", "PRE")
+)
+result$gate
+browseURL(result$report_index)
+```
+
+The report has a results page for each comparison and one for **ON versus
+PRE**, listed on its first page.
+
+`contrast = c("ON", "PRE")` means **ON minus PRE**: a positive value means a
+larger mean NES in `ON` than in `PRE`. The order of the tables in `de` does
+not change this. The comparison of the two profiles describes the
+difference; it is not a statistical test of it. Testing whether a change
+differs between conditions needs a model fitted to the original data.
+
+With gene contacts, `contrast_direction` chooses the view the contrast pages
+open with: `"same"` when you expect the two comparisons to change in the same
+direction (for example the same mutation measured by RNA-seq and by
+proteomics), `"opposite"` when you expect opposite changes (for example a
+gain-of-function against a loss-of-function), or `"all"`, the default.
+
+## Other kinds of results table
+
+- **limma.** Use `method = "limma"`. The table must contain every gene; with
+  `topTable()`, that means `number = Inf`.
+- **edgeR.** edgeR's `F` and `LR` statistics have no sign, so they cannot
+  order the genes from increased to decreased. Ask the analyst for a signed
+  statistic for your comparison and name it in
+  `columns = list(rank = "...")`. The help page `?prepare_lisa_de_input`
+  shows one way to make it for a single comparison.
+- **A DESeq2 results object in R.** If you already have the result of
+  `DESeq2::results()` in your R session, pass it directly:
+  `de = list(treated_vs_control = res)`. Its row names must be gene symbols.
+  A likelihood-ratio test result is refused, because its statistic has no
+  sign.
+
+## Change what is produced
+
+By default the report has figures in PNG and SVG, the data table behind each
+figure, and an R script that redraws it. Add these arguments to `run_lisa()`
+to change that:
+
+- `pdf = TRUE` adds PDF versions of the figures.
+- `collections = c("GOBP-C2", "PATHWAYS")` analyses only the collections you
+  name.
+- `mode = "full"` adds every extra figure that applies to your data, such as
+  volcano plots that mark the genes of each category. It takes much longer and
+  can create thousands of files.
+  You can also add selected figures later without repeating the analysis; see
+  [Read, explore and share a report](read-explore-share.html).
+- `gene_contacts = TRUE` adds gene contacts to the report: modules of related
+  gene sets in each category and supercategory, and a summary of the genes
+  shared between categories. See
+  [Read, explore and share a report](read-explore-share.html#gene-contacts).
+
+`?run_lisa` lists every argument.
+
+## Keep your results
+
+Keep the whole `output_dir` folder together with your original table and a
+note of how the differential-expression analysis was done. lisaR does not
+fit or check that model; it uses the table as it is.
+
+To send the report to a colleague, do not copy the folder as it is: some of
+its file paths are too long for Windows. Make a portable copy instead, as
+described in [Read, explore and share a report](read-explore-share.html).
+
+## Where to go next
+
+- [Read, explore and share a report](read-explore-share.html). How to read
+  the category plots and the gene evidence, and how to send the report to
+  colleagues.
+- [How lisaR summarises categories](how-lisar-summarises.html). What mean NES,
+  the stars and d/N measure, and what they do not.
+- [Troubleshooting](troubleshooting.html). Other messages and how to fix them.

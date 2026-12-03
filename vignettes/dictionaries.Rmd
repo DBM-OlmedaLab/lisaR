@@ -1,0 +1,499 @@
+---
+title: "The LISA dictionaries, and using your own"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{7. Dictionaries}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+A LISA dictionary says to which biological categories each gene set belongs.
+lisaR installs two of them, core and expanded. This guide explains what they
+contain, how they were built, how to look up a category, what to do with
+mouse data and how to use a classification of your own.
+
+## What you need
+
+- lisaR installed, as in [Get started](get-started.html).
+- For [Use your own dictionary](#use-your-own-dictionary): about 10 minutes
+  and 60 MB of free disc space. The other sections only read files that
+  lisaR installed.
+
+## The three tables behind a category plot
+
+lisaR combines three tables:
+
+| Table | What it says | Installed with lisaR? |
+|---|---|---|
+| LISA dictionary | To which categories each gene set belongs | Yes: core and expanded |
+| Category map | The name and order of each category, and its supercategory | Yes |
+| Gene-set memberships | Which genes belong to each gene set | No: prepared once per computer from MSigDB |
+
+```{r resources-figure, echo=FALSE, out.width="100%", fig.alt="Diagram: the LISA dictionaries and the category map are installed with lisaR; the gene-set memberships come from MSigDB; native KEGG map snapshots are an optional extra.", fig.cap="GSEA uses the gene-set memberships; the dictionary and the category map then group the gene sets into categories. Native KEGG maps are needed only for optional pathway drawings."}
+knitr::include_graphics("figures/lisa-resources.png")
+```
+
+In R code and in the run records these tables appear as *resources*, each
+with an identifier of the form `name@version`:
+
+| Table | Identifier in lisaR 1.1.0 |
+|---|---|
+| Core dictionary | `lisa_dictionary_core@1.0.0` |
+| Expanded dictionary | `lisa_dictionary_expanded@1.0.0` |
+| Category map | `lisa_category_map@1.0.0` |
+| Gene-set memberships (human) | `msigdb_term2gene@2026.1` |
+
+The `1.0.0` of a dictionary is the version of that dictionary. It is not the
+version of lisaR, and `2026.1` is the MSigDB release. In technical messages
+the gene-set memberships are called TERM2GENE.
+
+## The four collections
+
+lisaR groups gene sets in four collections, each with its own categories:
+
+| Collection | What it covers |
+|---|---|
+| `GOBP-C2` | Biological processes: Gene Ontology Biological Process gene sets together with curated pathway gene sets from MSigDB C2 (BioCarta, KEGG, PID, Reactome, WikiPathways and others) |
+| `GOMF` | Molecular functions: Gene Ontology Molecular Function gene sets |
+| `GOCC` | Cellular components: Gene Ontology Cellular Component gene sets, which describe locations and complexes in the cell |
+| `PATHWAYS` | A stricter view of signalling pathways, built from the same gene sets as `GOBP-C2` |
+
+`HALLMARKS`, the MSigDB Hallmark gene sets, is a fifth collection that lisaR
+reports gene set by gene set, without categories.
+
+## Core and expanded
+
+The **core** dictionary keeps the assignments that met the strictest rule.
+The **expanded** dictionary contains every core assignment plus the next
+accepted level. Both use the same 158 categories:
+
+| Collection | Supercategories | Categories | Core assignments | Expanded assignments |
+|---|---:|---:|---:|---:|
+| `GOBP-C2` | 10 | 40 | 11,729 | 18,332 |
+| `GOMF` | 9 | 37 | 1,860 | 2,777 |
+| `GOCC` | 6 | 12 | 1,003 | 1,062 |
+| `PATHWAYS` | 17 | 69 | 921 | 1,055 |
+| Total | 42 | 158 | 15,513 | 23,226 |
+
+An assignment is one gene set in one category. A gene set can have more than
+one assignment.
+
+lisaR uses core unless you ask for expanded. Keep core unless your study needs
+the broader level for a stated reason. To use expanded, add
+`resources = "expanded"` to `run_lisa()`:
+
+```{r expanded, eval=FALSE}
+result <- run_lisa(
+  de = list(treated_vs_control = de_table),
+  output_dir = "C:/lisa/my-study/lisa-report-expanded",
+  species = "Homo sapiens",
+  method = "DESeq2",
+  columns = list(symbol = "Gene"),
+  positive_direction = "Higher in treated than in control",
+  resources = "expanded"
+)
+```
+
+The other arguments are those of
+[Analyse your own results](your-own-results.html). In a configuration file,
+write `lisa_dictionary: expanded` under `pipeline`; `?lisa_configuration`
+lists the settings.
+
+## Find a category
+
+lisaR installs a catalogue of the 158 categories. Each row gives the
+collection, the supercategory, a short description, the number of gene sets
+assigned in the core dictionary and up to three examples of them. Read it
+into R:
+
+```{r catalogue, eval=FALSE}
+catalogue <- read.delim(
+  system.file("extdata", "semantic-catalog", "semantic_category_catalog.tsv",
+              package = "lisaR"),
+  colClasses = "character", quote = "", check.names = FALSE
+)
+View(catalogue)
+```
+
+`View()` opens the table in a new tab in RStudio, where you can sort and
+filter it. To search the names and descriptions for words, for example
+*repair* or *checkpoint*:
+
+```{r search, eval=FALSE}
+found <- grepl("repair|checkpoint",
+               paste(catalogue$category_display_name,
+                     catalogue$category_description),
+               ignore.case = TRUE)
+catalogue[found, c("universe", "category_id", "category_display_name",
+                   "macrogroup_name", "core_member_gene_sets")]
+```
+
+The `universe` column is the collection, and `macrogroup_name` is the
+supercategory. Among the matches is *DNA damage, repair and checkpoints* in
+`GOBP-C2`, with 295 core gene sets, for example `GOBP_DNA_REPAIR` and
+`REACTOME_DNA_REPAIR`.
+
+The catalogue describes the dictionary, not your results. To see how a
+category behaved in your study, open its category evidence page in the
+report, as described in [Read, explore and share a
+report](read-explore-share.html).
+
+## How the dictionaries were built
+
+The dictionaries were built once, before any study was analysed. When you run
+lisaR, it reads them from your computer and sends nothing to a language model.
+The work had four steps:
+
+1. **Starting information.** The categories of each collection and their
+   definitions were written first, together with the description of each gene
+   set.
+2. **Annotation by language models.** Four language models judged how well
+   each gene set fits each category of its collection: Qwen3.5 and Gemma4 as
+   the main models, Mistral3.2 and Phi4-14b in support.
+3. **Selection.** A fixed rule for each collection combined the four
+   judgements and decided which assignments are kept.
+4. **The dictionaries.** The strongest assignments form the core dictionary.
+   The expanded dictionary adds the next level, so it contains the core one.
+
+The article that describes lisaR gives the full method; see
+[Licence and citation](licence-citation.html).
+
+## Gene-set memberships and their terms
+
+The memberships for human genes come from the Molecular Signatures Database
+(MSigDB) release 2026.1. [Analyse your own results](your-own-results.html)
+shows how to prepare them once per computer with
+`prepare_lisa_msigdb_resource(accept_terms = TRUE)`.
+
+Before you set `accept_terms = TRUE`, read the [MSigDB terms of
+use](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp), the [KEGG
+terms](https://www.kegg.jp/kegg/legal.html) and the BioCarta conditions that
+the MSigDB terms point to. Setting `accept_terms = TRUE` records that you
+accept them for this download; it is not a licence, and it does not accept
+them for anyone else. If you are not sure whether the terms allow your use,
+ask the office of your institution that handles licences or research
+contracts before you continue. lisaR cannot decide that for you.
+
+If you already have the MSigDB 2026.1 file that lisaR uses
+(`msigdb.2026.1.zip`), for example from a colleague with the same rights,
+prepare the memberships from it without a download:
+
+```{r local-zip, eval=FALSE}
+prepare_lisa_msigdb_resource(source_zip = file.choose())
+```
+
+`file.choose()` opens a window where you pick the file. lisaR checks that it
+is exactly the expected file before it uses it.
+
+## Mouse data
+
+lisaR accepts `species = "Mus musculus"`, but version 1.1.0 has no prepared
+route for mouse data. `prepare_lisa_msigdb_resource()` prepares human
+memberships only, and the installed dictionaries and category map are
+registered for human data. If you run `run_lisa()` with
+`species = "Mus musculus"` and nothing else, R stops with
+`LISA-RUN-READY-001` and lists `LISA-RESOURCE-023` for the dictionary, the
+memberships and the category map.
+
+To analyse mouse data with lisaR 1.1.0, you register the three tables for
+mouse yourself, as in [Use your own dictionary](#use-your-own-dictionary),
+with `species = "Mus musculus"`:
+
+- gene-set memberships with mouse gene symbols, from a source whose terms
+  allow your use;
+- a dictionary whose gene-set identifiers match those memberships exactly.
+  lisaR matches gene sets by identifier only, and
+  `validate_lisa_custom_resources()` stops with `LISA-CUSTOM-006` if a gene set
+  of the dictionary is missing from the memberships;
+- a category map for the categories of that dictionary.
+
+## Use your own dictionary
+
+A dictionary of your own lets you group gene sets in a classification that
+fits your study, for example categories curated in your laboratory. You
+supply the three tables and register them under new names, so that they never
+replace the installed ones.
+
+This section follows a small invented example from start to finish. It uses
+the 40-gene example project from [Get started](get-started.html) and gives
+its 48 invented gene sets four new categories. The categories are examples
+for learning the steps; do not reuse them in a study.
+
+### 1. Make a copy of the example project
+
+```{r custom-project, eval=FALSE}
+library(lisaR)
+project <- lisa_init_project("C:/lisa/custom-dictionary")
+resource_dir <- file.path(project, "custom-resources")
+dir.create(resource_dir)
+```
+
+On a Mac or on Linux, replace `"C:/lisa/custom-dictionary"` with
+`"~/lisa/custom-dictionary"`. `lisa_init_project()` will not write into a
+folder that already exists; to repeat the section, choose a new name.
+
+### 2. Build the three tables
+
+Read the gene-set memberships and the gene-set names of the example:
+
+```{r custom-read, eval=FALSE}
+sample_dir <- system.file("extdata", "quick-start", package = "lisaR")
+read_sample <- function(name) utils::read.delim(
+  file.path(sample_dir, name), quote = "", check.names = FALSE,
+  colClasses = "character", na.strings = character()
+)
+term2gene <- read_sample("example_term2gene_v2_0.tsv")
+sample_dictionary <- read_sample("lisa_dictionary_quickstart_v1_1.tsv")
+gene_sets <- unique(sample_dictionary[, c("universe", "gene_set_id",
+                                          "gene_set_name")])
+nrow(gene_sets)
+```
+
+R prints `[1] 48`. Each invented gene-set name contains one of four words
+(`_SIGNAL_`, `_STRESS_`, `_PROLIF_` or `_MATRIX_`); the next block gives
+each word its own category and puts the four categories in two
+supercategories:
+
+```{r custom-build, eval=FALSE}
+classification <- data.frame(
+  word = c("_SIGNAL_", "_STRESS_", "_PROLIF_", "_MATRIX_"),
+  category_id = c("LAB_SIGNAL", "LAB_STRESS", "LAB_PROLIFERATION",
+                  "LAB_MATRIX"),
+  category_display_name = c("Example of signal response",
+                            "Example of stress response",
+                            "Example of proliferation",
+                            "Example of matrix remodelling")
+)
+which_category <- vapply(gene_sets$gene_set_id, function(id) {
+  which(vapply(classification$word, grepl, logical(1), x = id,
+               fixed = TRUE))
+}, integer(1))
+
+dictionary <- data.frame(
+  universe = gene_sets$universe,
+  gene_set_id = gene_sets$gene_set_id,
+  gene_set_name = gene_sets$gene_set_name,
+  source_id = "CUSTOM_SAMPLE40",
+  category_id = classification$category_id[which_category],
+  category_display_name =
+    classification$category_display_name[which_category],
+  tier = "custom"
+)
+
+category_map <- data.frame(
+  category_id = classification$category_id,
+  display_name = classification$category_display_name,
+  macrogroup_id = c("LAB_RESPONSES", "LAB_RESPONSES",
+                    "LAB_GROWTH_STRUCTURE", "LAB_GROWTH_STRUCTURE"),
+  macrogroup_name = c("Example response programmes",
+                      "Example response programmes",
+                      "Example growth and structure",
+                      "Example growth and structure"),
+  macrogroup_order = c(1L, 1L, 2L, 2L),
+  category_order_within_macrogroup = c(1L, 2L, 1L, 2L)
+)
+```
+
+The three tables must have these columns:
+
+| Table | Columns |
+|---|---|
+| Gene-set memberships | `gs_collection`, `gs_subcollection`, `gs_name`, `gs_exact_source`, `gene_symbol` |
+| Dictionary | `universe`, `gene_set_id`, `gene_set_name`, `source_id`, `category_id`, `category_display_name`, `tier` |
+| Category map | `category_id`, `display_name`, `macrogroup_id`, `macrogroup_name`, `macrogroup_order`, `category_order_within_macrogroup` |
+
+The rules that connect them:
+
+- The memberships have one row per gene set and gene. `gene_symbol` uses the
+  gene symbols of your species, as in your results table.
+- `gene_set_id` in the dictionary must match `gs_name` in the memberships
+  exactly.
+- `universe` is one of `GOBP-C2`, `GOMF`, `GOCC` or `PATHWAYS`; a dictionary of
+  your own cannot use `HALLMARKS`. Use `tier = "custom"`.
+- A gene set may belong to several categories, but each pair appears once.
+- Every `category_id` of the dictionary has one row in the category map, and
+  its `category_display_name` is the same as `display_name` there.
+- In the category map, the `macrogroup_` columns describe the supercategory.
+  Give each supercategory its own `macrogroup_order`, and number the
+  categories inside it with `category_order_within_macrogroup`.
+
+### 3. Save the tables and check them
+
+```{r custom-save, eval=FALSE}
+files <- c(
+  dictionary = file.path(resource_dir, "sample_dict.tsv"),
+  category_map = file.path(resource_dir, "sample_map.tsv"),
+  term2gene = file.path(resource_dir, "sample_t2g.tsv")
+)
+write_tsv <- function(x, path) utils::write.table(
+  x, path, sep = "\t", quote = FALSE, row.names = FALSE, na = ""
+)
+write_tsv(dictionary, files[["dictionary"]])
+write_tsv(category_map, files[["category_map"]])
+write_tsv(term2gene, files[["term2gene"]])
+```
+
+Open the three files in Excel or a text editor and check them before you go
+on: that every gene set has its category, and that every category of the
+dictionary is in the map. lisaR checks that the tables fit together, but it
+cannot tell whether a classification makes biological sense.
+
+### 4. Write down who checked them
+
+Replace the two texts below with your initials and a short note of what you
+checked. lisaR then records the checksum of each file, a code that changes
+if a single character of the file changes:
+
+```{r custom-review, eval=FALSE}
+reviewer <- "DO"
+review_note <- "Checked 48 gene sets, 4 categories, 2 supercategories"
+
+approved_origin <- paste0(
+  "Local example classification reviewed by ", reviewer, " on ",
+  format(Sys.Date()), ": ", review_note
+)
+checksums <- vapply(files, function(path) {
+  digest::digest(file = path, algo = "sha256", serialize = FALSE)
+}, character(1))
+
+manifest <- data.frame(
+  logical_id = c("my_lab_sample_dictionary", "my_lab_sample_category_map",
+                 "my_lab_sample_term2gene"),
+  version = "1.0.0",
+  species = "Homo sapiens",
+  modality = "transcriptomic/genomic",
+  schema = c("lisa_dictionary@2", "category_map@1", "term2gene@1"),
+  sha256 = unname(checksums),
+  compatibility = "lisaR>=0.6.0",
+  approved_origin = approved_origin,
+  artifact = basename(unname(files))
+)
+write_tsv(manifest, file.path(resource_dir, "resource_manifest.tsv"))
+```
+
+`resource_manifest.tsv` keeps this record next to the tables. Choose names
+of your own for `logical_id`; the `my_lab_sample_` names are for this example.
+If you change a table after this step, check it again and give it a new
+version, such as `1.0.1`.
+
+### 5. Register the tables and check that they fit together
+
+```{r custom-register, eval=FALSE}
+for (i in seq_len(nrow(manifest))) {
+  row <- manifest[i, ]
+  install_lisa_resource(
+    source = file.path(resource_dir, row$artifact),
+    logical_id = row$logical_id,
+    version = row$version,
+    species = row$species,
+    modality = row$modality,
+    schema = row$schema,
+    approved_origin = row$approved_origin,
+    expected_sha256 = row$sha256,
+    compatibility = row$compatibility
+  )
+}
+
+check <- validate_lisa_custom_resources(
+  dictionary_resource = "my_lab_sample_dictionary@1.0.0",
+  category_map_resource = "my_lab_sample_category_map@1.0.0",
+  term2gene_resource = "my_lab_sample_term2gene@1.0.0",
+  species = "Homo sapiens"
+)
+check$valid
+check$summary
+```
+
+`install_lisa_resource()` copies each file into lisaR's own resource folder,
+where it stays for later R sessions. `check$valid` prints `[1] TRUE`, and the
+summary reports 48 dictionary assignments, 4 categories, 48 gene sets, 576
+gene memberships and 40 genes. If you run the block again with the same
+files, lisaR reuses the registered copies.
+
+### 6. Run the example with your dictionary
+
+The example project is described by its file `study.yml`. Make a copy that
+names your three tables instead of the installed ones, and run it:
+
+```{r custom-run, eval=FALSE}
+study <- yaml::read_yaml(file.path(project, "study.yml"))
+study$pipeline$lisa_dictionary <- NULL
+study$pipeline$dictionary_resource <- "my_lab_sample_dictionary@1.0.0"
+study$pipeline$category_map_resource <- "my_lab_sample_category_map@1.0.0"
+study$pipeline$term2gene_resource <- "my_lab_sample_term2gene@1.0.0"
+custom_study <- file.path(project, "study-custom.yml")
+yaml::write_yaml(study, custom_study)
+
+result <- run_lisa(custom_study)
+result$gate
+browseURL(file.path(result$output_dir, "report_index.html"))
+```
+
+R prints the same progress lines as in [Get started](get-started.html). On
+the Linux computer used to test this guide, the run took about 3.5 minutes
+and the project folder took 60 MB. `result$gate` prints `[1] "PASS"`.
+
+In the report, open **Synthetic response A** and the `GOBP-C2` collection.
+The categories are now *Example of signal response*, *Example of stress
+response*, *Example of proliferation* and *Example of matrix remodelling*,
+under the supercategories *Example response programmes* and *Example growth
+and structure*.
+
+To confirm which tables a run used, read its record:
+
+```{r custom-confirm, eval=FALSE}
+used <- read.delim(file.path(result$output_dir, "config",
+                             "resource_resolution.tsv"))
+used[, c("config_key", "resource_id")]
+```
+
+It lists `my_lab_sample_dictionary@1.0.0`,
+`my_lab_sample_category_map@1.0.0` and `my_lab_sample_term2gene@1.0.0`.
+
+Your categories are tested in the same way as the installed ones; [How lisaR
+summarises categories](how-lisar-summarises.html) explains the stars and
+d/N.
+
+With your own data, use the same three steps of registration with your own
+tables, then name them in `run_lisa()`:
+`resources = list(dictionary = "…", term2gene = "…", category_map = "…")`.
+
+## Native KEGG maps
+
+Gene sets from KEGG are part of the MSigDB memberships and take part in GSEA
+like any other gene set. A native KEGG map, the pathway drawing with genes
+coloured by your results, is a separate and optional product. lisaR does not
+download KEGG maps. To draw them, you need a local copy of the maps obtained
+in a way that KEGG's terms allow for your institution and purpose, and four
+settings in a configuration file: `run_kegg_maps: true`,
+`kegg_access_mode: cache_only`, `kegg_cache_root` and `kegg_snapshot_id`
+(see `?lisa_configuration`). Without such a copy, leave native maps off; the
+KEGG gene sets are still analysed.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `LISA-RUN-READY-001` with `LISA-RESOURCE-023 default TERM2GENE 'msigdb_term2gene@2026.1' … is not installed` | Prepare the gene-set memberships once, as in [Analyse your own results](your-own-results.html). |
+| `LISA-RESOURCE-028 acquisition is not started because the recipient has not explicitly accepted …` | Read the terms, then run `prepare_lisa_msigdb_resource(accept_terms = TRUE)`. |
+| `LISA-RESOURCE-023` for the dictionary and the category map, with `species 'Mus musculus'` | See [Mouse data](#mouse-data). |
+| `check$valid` is `FALSE`, or `validate_lisa_custom_resources()` stops with `LISA-CUSTOM-…` | The message names the table and the problem, for example a category missing from the map (`LISA-CUSTOM-005`) or a gene set missing from the memberships (`LISA-CUSTOM-006`). Correct the table, give it a new version and register it again. |
+| `lisa_init_project()` stops with `LISA-INIT-001 destination already exists` | Choose a new folder name. |
+| The report shows the installed categories instead of yours | Check `config/resource_resolution.tsv` in the run folder, and that `study-custom.yml` names your three tables. |
+
+For other messages, see [Troubleshooting](troubleshooting.html).
+
+## Where to go next
+
+- [How lisaR summarises categories](how-lisar-summarises.html). What the
+  dot, the stars and d/N measure.
+- [Licence and citation](licence-citation.html). The terms of MSigDB, KEGG
+  and BioCarta, and what to keep when you share a report.
+- `?lisa_configuration`. Every setting of a configuration file, including the
+  resource settings.

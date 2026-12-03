@@ -15,8 +15,8 @@ lisa_figure_request(unit_type, collection, product,
 \item{category_id}{The category the figure is drawn for. Required for a category product and refused for a native collection-wide product such as \code{"contrast_paired_heatmap"}, which is one figure for the whole collection.}
 \item{analysis_id}{Analysis identifier; required when \code{unit_type} is \code{"single_de"}.}
 \item{contrast_id}{Contrast identifier; required when \code{unit_type} is \code{"contrast"}.}
-\item{entity}{Optional concrete entity, such as a KEGG map identifier.}
-\item{variant}{Optional explicit variant, such as a heatmap scale.}
+\item{entity}{Concrete entity, such as a KEGG map identifier. Required for KEGG pathway maps; optional otherwise.}
+\item{variant}{Explicit variant, such as a heatmap scale. Required for heatmap and network products; optional otherwise.}
 }
 \value{An object of class \code{lisa_figure_request}.}
 \description{Builds the request object used by every exploration entry point. A request

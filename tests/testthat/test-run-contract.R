@@ -556,7 +556,10 @@ test_that("contract inventories reject lexical symlinks before normalization", {
   on.exit(lisa_test_cleanup_path(root), add = TRUE)
   target <- contract_file(file.path(root, "target.tsv"), "value\n1")
   link <- file.path(root, "input.tsv")
-  skip_if_not(file.symlink(target, link), "symbolic links unavailable")
+  link_created <- if (.Platform$OS.type == "windows") {
+    suppressWarnings(file.symlink(target, link))
+  } else file.symlink(target, link)
+  skip_if_not(link_created, "symbolic links unavailable")
 
   expect_error(
     lisaR:::lisa_contract_file_row(link, "analysis.de_path", "a"),

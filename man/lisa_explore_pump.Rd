@@ -15,7 +15,10 @@ figure is rendering waits in the queue; this function dispatches the oldest
 waiting job once the slot frees. It only ever starts work that was already
 explicitly submitted, so it never turns browsing into rendering.}
 \examples{
-if (interactive()) {
+# A tiny saved-run skeleton, with no analyses or queued figures.
+run_dir <- tempfile("lisa-empty-run-")
+dir.create(run_dir)
+writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
 lisa_explore_pump(ws)
-}
 }

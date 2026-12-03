@@ -128,8 +128,9 @@ test_that("a fresh R process resolves a tilde child from startup HOME", {
 test_that("installation smoke stays temporary and has no visible installed example", {
   skip_unless_installed_lisar()
   fixture <- testthat::test_path("fixtures", "installation-smoke")
-  project <- tempfile("lisaR-installation-smoke-")
+  project <- lisa_test_short_tempfile("lisaR-installation-smoke-")
   dir.create(project)
+  on.exit(lisa_test_cleanup_path(project), add = TRUE)
   expect_true(all(file.copy(list.files(fixture, full.names = TRUE), project)))
   config <- file.path(project, "study.yml")
   expect_true(validate_lisa_config(config)$valid)
@@ -158,7 +159,7 @@ test_that("installed sample project is a real offline full run", {
     if (any(!present)) Sys.unsetenv(names(previous_proxy)[!present])
   }, add = TRUE)
   do.call(Sys.setenv, as.list(proxy_values))
-  project <- lisa_init_project(tempfile("lisaR-quick-start-run-"))
+  project <- lisa_init_project(lisa_test_short_tempfile("lisaR-quick-start-run-"))
   config <- file.path(project, "study.yml")
   raw_config <- yaml::read_yaml(config)
   # The distributed Quick Start is standard. Request full explicitly here

@@ -47,7 +47,7 @@ jobs:
           stopifnot(length(tar)==1L)
           stopifnot(system2(file.path(R.home("bin"),"R"),c("CMD","INSTALL",shQuote(tar)))==0L)
           library(lisaR)
-          stopifnot(packageVersion("lisaR")=="1.0.2",nrow(tools::getVignetteInfo(package="lisaR"))==25L)
+          stopifnot(as.character(packageVersion("lisaR"))==read.dcf("DESCRIPTION")[1, "Version"],nrow(tools::getVignetteInfo(package="lisaR"))==9L)
       - name: Check native Windows checkpoint archiver before analysis
         shell: pwsh
         run: |

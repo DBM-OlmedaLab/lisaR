@@ -1,0 +1,175 @@
+---
+title: "Licence and citation"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{9. Licence and citation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+A lisaR report brings together material with different owners: the lisaR
+software, the LISA dictionaries, gene sets from MSigDB and, through it, KEGG
+and BioCarta, and your own data. Each keeps its own terms. This guide says
+which terms apply to what, what to keep when you share a report and what to
+cite when you publish.
+
+It describes the notices installed with lisaR. It is not legal advice. If you
+are not sure whether you may use or share a piece of material, ask the office
+of your institution that handles licences or research contracts.
+
+## Which terms apply to what
+
+| Material | Whose terms | What to keep with it |
+|---|---|---|
+| lisaR: its code, these guides and the invented example data | GPL-3.0-or-later; copyright CSIC | The licence and the copyright notice |
+| The LISA dictionaries and the category map | CSIC, with the attribution of MSigDB, KEGG and BioCarta for the gene-set identifiers they classify | Their identifiers (`lisa_dictionary_core@1.0.0` and the others) and the attribution described below |
+| Gene-set memberships from MSigDB, and KEGG and BioCarta content within them | MSigDB, KEGG and BioCarta | Their attribution, the release you used (MSigDB 2026.1) and any conditions of the collection |
+| Native KEGG maps, if you use them | KEGG | KEGG attribution and the terms under which you obtained the maps |
+| Other R packages that lisaR uses | Each package's own licence | What that licence requires if you redistribute the package |
+| Your data and your report | The terms of your data source, the consent of patients, the rules of your institution, and those of the material above that the report contains | Study citations and the notices of the material included |
+
+## lisaR
+
+lisaR is free software under the GNU General Public License, version 3 or any
+later version (GPL-3.0-or-later). The copyright holder is the Agencia Estatal
+Consejo Superior de Investigaciones Científicas (CSIC); the author is David
+Olmeda Casadomé. The full text of the licence is installed with lisaR in the
+file `COPYING`.
+
+You may use, copy, change and share lisaR. If you share a copy, changed or
+not, keep the licence and the copyright notice, and make the source code
+available as the GPL requires. The GPL covers lisaR itself; it gives no
+rights over MSigDB, KEGG, BioCarta or other material that a report contains.
+
+The source code and the issue tracker are on
+[GitHub](https://github.com/DBM-OlmedaLab/lisaR).
+
+## The LISA dictionaries
+
+lisaR installs `lisa_dictionary_core@1.0.0`,
+`lisa_dictionary_expanded@1.0.0` and `lisa_category_map@1.0.0`. They assign
+gene-set identifiers to categories. They contain no gene memberships.
+
+The classification belongs to CSIC. The gene-set identifiers it classifies
+come from MSigDB, including identifiers of KEGG and BioCarta gene sets, so the
+attribution of those sources applies to them. MSigDB marks its KEGG MEDICUS
+content as CC BY-SA 4.0. Creative Commons declares that material under CC
+BY-SA 4.0 can be adapted into a work under GPL version 3, but not the other
+way round; this is why lisaR uses GPL-3.0-or-later. That compatibility does
+not remove the MSigDB and KEGG attribution.
+
+[The LISA dictionaries, and using your own](dictionaries.html) explains how
+the dictionaries were built.
+
+## Gene-set memberships, KEGG and BioCarta
+
+lisaR does not include the gene-set memberships. You prepare them on your
+computer from MSigDB release 2026.1, as described in [Analyse your own
+results](your-own-results.html), after reading:
+
+- the [MSigDB terms of
+  use](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp), which also
+  link to the BioCarta conditions;
+- the [KEGG terms](https://www.kegg.jp/kegg/legal.html).
+
+Setting `accept_terms = TRUE` records that you accept these terms for that
+download. It is not a licence, and it does not accept the terms for anyone
+else: a colleague who prepares the memberships on another computer must read
+and accept them too. A checksum or a resource identifier in the run records
+shows which file was used; it does not show that you were allowed to use it.
+
+lisaR does not include or download native KEGG maps. If you use them, you
+obtain them yourself under KEGG's terms, and a report that contains them may
+be shared only as those terms allow.
+
+## Other R packages
+
+lisaR uses other R packages, such as `fgsea` and `hommel`, each under its own
+licence. Installing them with lisaR needs no action from you. If you
+redistribute a set of installed packages, for example in a container, check
+the licence of each package in that set.
+
+## Sharing a report
+
+Processing your data with lisaR does not put your data under a new licence,
+and making a report does not remove the conditions of the data or gene sets
+it contains. Before you send or publish a report:
+
+1. Check that your data agreements, and the consent of any patients, allow
+   you to share the results with these recipients.
+2. Keep the attribution of MSigDB and of KEGG and BioCarta when the report
+   includes their gene sets, as all reports with the installed dictionaries
+   do.
+3. Keep the run records that say what was used: `resource_inventory.tsv`,
+   `config/resource_resolution.tsv`, `effective_environment.tsv` and
+   `run_manifest.tsv`. A portable copy made as described in [Read, explore
+   and share a report](read-explore-share.html) keeps the report's files
+   together.
+4. Note the version of lisaR, which `packageVersion("lisaR")` prints.
+5. Cite the study that produced the data.
+
+## What to cite
+
+Cite the version of lisaR that you used. R prints the citation:
+
+```{r cite, eval=FALSE}
+citation("lisaR")
+```
+
+For version 1.1.0 it prints:
+
+```
+  Olmeda Casadomé D (2026). _lisaR: LISA: LLM-Inferred Semantic
+  Annotation Pipeline_. R package version 1.1.0,
+  <https://github.com/DBM-OlmedaLab/lisaR>.
+```
+
+`toBibtex(citation("lisaR"))` gives the same reference for a reference
+manager.
+
+Cite also, as they apply:
+
+- The preprint that describes lisaR: Velasco-López C, de la Vega-Barranco G,
+  Olmeda D (2026). lisaR: An LLM-Inferred Semantic Annotation of biological
+  categories for gene set enrichment analysis. *bioRxiv*.
+  [doi:10.64898/2026.09.29.755425](https://doi.org/10.64898/2026.09.29.755425).
+- For the category stars and d/N: Goeman JJ, Meijer RJ, Krebs TJP, Solari A
+  (2019). Simultaneous control of all false discovery proportions in
+  large-scale multiple hypothesis testing. *Biometrika* 106, 841-856.
+  [doi:10.1093/biomet/asz041](https://doi.org/10.1093/biomet/asz041).
+- MSigDB, with the citations that its website gives for release 2026.1 and
+  for the collections you used. The installed notices name Subramanian and
+  colleagues and Liberzon and colleagues.
+- The `fgsea` package, with the citation that `citation("fgsea")` prints.
+
+## Where to find the installed notices
+
+These lines print where the licence and the notices of your installed copy of
+lisaR are:
+
+```{r notices, eval=FALSE}
+system.file("COPYING", package = "lisaR")
+system.file("THIRD_PARTY_NOTICES.md", package = "lisaR")
+system.file("extdata", "dictionaries", "RESOURCE_PROVENANCE.tsv",
+            package = "lisaR")
+```
+
+`COPYING` is the GPL. `THIRD_PARTY_NOTICES.md` lists the material that the GPL
+does not cover and how to attribute it. `RESOURCE_PROVENANCE.tsv` records the
+source, version and terms of each part of the dictionaries. Read the copies
+installed with your version rather than copies from another version.
+
+## Where to go next
+
+- [Analyse your own results](your-own-results.html). Preparing the gene-set
+  memberships and running lisaR on your data.
+- [Read, explore and share a report](read-explore-share.html). Making a
+  portable copy of a report.
+- [The LISA dictionaries, and using your own](dictionaries.html). How the
+  dictionaries were built.

@@ -5,6 +5,17 @@
 # <https://www.gnu.org/licenses/gpl-3.0.html>.
 
 
+# Private scratch is a bounded sibling, not a prefix on the canonical tree.
+lisa_explore_preparation_work_root <- function(ws, kind, owner, collection) {
+  key <- digest::digest(paste(ws$root, kind, owner, collection, sep = "\n"),
+    algo = "sha256", serialize = FALSE)
+  file.path(dirname(ws$root), paste0(".", substr(key, 1L, 12L)))
+}
+
+lisa_explore_contrast_work_root <- function(ws, contrast_id, collection) {
+  lisa_explore_preparation_work_root(ws, "contrast", contrast_id, collection)
+}
+
 lisa_explore_contrast_prepared_root <- function(ws) {
   file.path(ws$root, "prepared", "contrast")
 }
@@ -289,8 +300,18 @@ lisa_explore_contrast_verify_inputs <- function(ws, inputs) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_prepare_contrast_products(ws)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_prepare_contrast_products(ws)
 #' }
 lisa_explore_prepare_contrast_products <- function(ws, contrasts = NULL,
                                                    collections = NULL) {
@@ -334,14 +355,18 @@ lisa_explore_prepare_one_contrast <- function(ws, unit, declaration, context,
   # An isolated private work root. Staging is what keeps the source run
   # read-only: the builders write beside their inputs, so their inputs are
   # copies, never the run's own files.
-  work_root <- file.path(ws$root, "prepared", "contrast-work",
-                         paste0(lisa_safe_id(contrast_id, "contrast_id"), "__",
-                                lisa_safe_id(collection, "collection")))
-  if (lisa_path_entry_exists(work_root)) {
-    lisa_guarded_delete(work_root, recursive = TRUE, run_root = ws$root)
+  # Fixed-width identity avoids repeating long contrast/collection IDs before
+  # the canonical output tree. This is private scratch; receipts are unchanged.
+  work_root <- lisa_explore_contrast_work_root(ws, contrast_id, collection)
+  work_root <- lisa_managed_destination(work_root, create_parent = FALSE)$path
+  if (lisa_path_entry_exists(work_root) ||
+      !dir.create(work_root, showWarnings = FALSE, mode = "0700")) {
+    stop("LISA-EXPLORE-085 contrast scratch already exists; inspect it before retrying: ",
+         work_root, call. = FALSE)
   }
-  lisa_guarded_dir_create(work_root, run_root = ws$root)
   work_root <- lisa_run_root(work_root)
+  on.exit(if (lisa_path_entry_exists(work_root))
+    lisa_guarded_delete(work_root, recursive = TRUE, run_root = NULL), add = TRUE)
   old_run_root <- getOption("lisaR.run_root", NULL)
   options(lisaR.run_root = work_root)
   on.exit(options(lisaR.run_root = old_run_root), add = TRUE)
@@ -386,12 +411,9 @@ lisa_explore_prepare_one_contrast <- function(ws, unit, declaration, context,
         "--top-genes-per-category", settings$top_genes_per_category,
         "--lfc-cap", settings$lfc_cap))
 
-  produced <- file.path(work_root, "outputs", "gene_level", "category_contrasts",
-                        paste(unit$endpoints$contrast_id,
-                              unit$endpoints$output_id, sep = "_"),
-                        paste0("collection_", collection))
-  prefix <- paste(unit$endpoints$output_id, collection, "contrast_gene_level",
-                  sep = "_")
+  layout <- lisa_contrast_gene_layout(unit$endpoints, collection, work_root)
+  produced <- file.path(work_root, layout$relative)
+  prefix <- layout$prefix
   paired_path <- file.path(produced, paste0(prefix, "_paired_gene_evidence.tsv"))
   summary_path <- file.path(produced,
                             paste0(prefix, "_contrast_category_gene_summary.tsv"))
@@ -476,7 +498,7 @@ lisa_explore_prepare_one_contrast <- function(ws, unit, declaration, context,
 
   # The work root is scratch, not evidence. Removing it keeps a prepared
   # workspace from accumulating a second copy of every staged input.
-  lisa_guarded_delete(work_root, recursive = TRUE, run_root = ws$root)
+  lisa_guarded_delete(work_root, recursive = TRUE, run_root = NULL)
 
   data.frame(contrast_id = contrast_id, collection = collection,
              prepared_dir = bundle_dir,

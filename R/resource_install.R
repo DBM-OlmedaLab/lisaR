@@ -32,6 +32,26 @@
 #'
 #' @return The installed registry row plus canonical `path` and `resource_id`.
 #' @export
+#' @examples
+#' source <- tempfile(fileext = ".tsv")
+#' utils::write.table(data.frame(gs_collection = "C5", gs_subcollection = "GO:BP",
+#'                               gs_exact_source = "SYNTHETIC",
+#'                               gs_name = c("SET_A", "SET_A"),
+#'                               gene_symbol = c("GENE1", "GENE2")),
+#'                    source, sep = "\t", quote = FALSE, row.names = FALSE)
+#' # This digest is trusted because these are our own synthetic bytes.
+#' sha256 <- digest::digest(file = source, algo = "sha256")
+#' installed <- install_lisa_resource(
+#'   source, logical_id = "synthetic_term2gene", version = "1.0.0",
+#'   species = "Homo sapiens", modality = "custom", schema = "term2gene@1",
+#'   approved_origin = "Locally constructed synthetic example", expected_sha256 = sha256,
+#'   cache_root = tempfile("lisa-resource-cache-")
+#' )
+#' installed$resource_id
+#' \dontrun{
+#' # Requires the user to review and accept MSigDB terms before acquisition.
+#' prepare_lisa_msigdb_resource(accept_terms = TRUE)
+#' }
 install_lisa_resource <- function(
   source,
   logical_id,
@@ -280,7 +300,7 @@ install_lisa_resource <- function(
     lisa_guarded_write(
       registry_path,
       function(path) utils::write.table(
-        registry, path, sep = "\t", quote = FALSE, row.names = FALSE,
+        lisa_tsv_safe_fields(registry), path, sep = "\t", quote = FALSE, row.names = FALSE,
         col.names = TRUE, na = ""
       ),
       run_root = cache_root,
@@ -303,6 +323,7 @@ install_lisa_resource <- function(
 lisa_msigdb_2026_1_term2gene_contract <- function() {
   list(
     source_url = "https://zenodo.org/records/18968178/files/msigdb.2026.1.zip?download=1",
+    source_zip_bytes = 44335790,
     source_zip_sha256 = "84c8ff3270db946ced2a7a4beacf866a3d4ce138af2cbdb1dae76eacb4d4c576",
     output_sha256 = "716576959ec2941c1a7ecf63ff38e765667e3cd2eea3312499c1c2a05211d4a0",
     output_bytes = 125742425,
@@ -446,22 +467,50 @@ lisa_msigdb_2026_1_download_file <- function(url, destination, contract) {
   old_timeout <- getOption("timeout")
   options(timeout = contract$download_timeout_seconds)
   on.exit(options(timeout = old_timeout), add = TRUE)
-  status <- tryCatch(
-    utils::download.file(url, destination, method = "libcurl", mode = "wb", quiet = TRUE),
-    error = function(error) {
-      stop(
-        "LISA-RESOURCE-028 MSigDB 2026.1 download failed: ",
+  attempts <- 3L
+  partials <- character()
+  on.exit(unlink(partials), add = TRUE)
+  for (attempt in seq_len(attempts)) {
+    # A failed attempt never supplies bytes to a later attempt or the cache.
+    partial <- tempfile("msigdb-download-", tmpdir = dirname(destination))
+    partials <- c(partials, partial)
+    failure <- tryCatch({
+      status <- utils::download.file(url, partial, method = "libcurl", mode = "wb", quiet = TRUE)
+      if (!identical(as.integer(status), 0L)) stop(
+        "LISA-RESOURCE-028 MSigDB 2026.1 download returned a non-zero status. Repair: check connectivity and retry; existing registered resources were not changed.",
+        call. = FALSE)
+      NULL
+    }, error = function(error) {
+      if (startsWith(conditionMessage(error), "LISA-RESOURCE-028")) return(error)
+      simpleError(paste0("LISA-RESOURCE-028 MSigDB 2026.1 download failed: ",
         conditionMessage(error),
-        ". Repair: check connectivity and retry; existing registered resources were not changed.",
-        call. = FALSE
-      )
+        ". Repair: check connectivity and retry; existing registered resources were not changed."))
+    })
+    bytes <- unname(file.info(partial)$size)
+    incomplete <- !is.finite(bytes) || bytes < contract$source_zip_bytes
+    if (is.null(failure)) {
+      failure <- tryCatch({
+        if (!is.finite(bytes) || bytes <= 0 || bytes > contract$max_archive_bytes) stop(
+          "LISA-RESOURCE-028 downloaded MSigDB archive exceeds the bounded acquisition policy. Repair: retry the pinned source; no bytes were registered.", call. = FALSE)
+        if (!identical(lisa_sha256_file(partial), contract$source_zip_sha256)) stop(
+          "LISA-RESOURCE-028 source_zip SHA-256 does not match the pinned MSigDB 2026.1 ZIP. Repair: use the exact reviewed local ZIP; do not substitute a later or differently packaged release.", call. = FALSE)
+        NULL
+      }, error = identity)
+      if (is.null(failure)) {
+        # The guarded writer reserves destination as an existing empty file.
+        # Copy into that private stage: rename-over-existing fails on Windows.
+        if (!lisa_file_copy(partial, destination)) {
+          unlink(destination)
+          stop("LISA-RESOURCE-028 could not move the verified MSigDB download into place.", call. = FALSE)
+        }
+        return(invisible(destination))
+      }
+      # A complete but incorrect file is not a transfer interruption.
+      if (!incomplete) stop(conditionMessage(failure), " Attempts: ", attempt, ".", call. = FALSE)
     }
-  )
-  if (!identical(as.integer(status), 0L)) {
-    stop(
-      "LISA-RESOURCE-028 MSigDB 2026.1 download returned a non-zero status. Repair: check connectivity and retry; existing registered resources were not changed.",
-      call. = FALSE
-    )
+    unlink(partial)
+    if (attempt == attempts) stop(conditionMessage(failure), " Attempts: ", attempt, ".", call. = FALSE)
+    Sys.sleep(1)
   }
   invisible(destination)
 }
@@ -642,7 +691,7 @@ prepare_lisa_msigdb_resource <- function(
   }
   canonical_tsv <- file.path(staging, "msigdb_term2gene_2026.1.tsv")
   lisa_guarded_write(canonical_tsv, function(path) {
-    readr::write_tsv(term2gene, path)
+    readr::write_tsv(lisa_tsv_safe_fields(term2gene), path)
   }, run_root = staging, overwrite = FALSE)
   observed_sha256 <- lisa_sha256_file(canonical_tsv)
   observed_bytes <- unname(file.info(canonical_tsv)$size)

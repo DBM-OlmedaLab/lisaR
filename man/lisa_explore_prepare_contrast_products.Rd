@@ -42,8 +42,17 @@ from different contrast endpoints, collections, species or snapshots are never
 mixed.
 }
 \examples{
-\dontrun{
-ws <- lisa_explore_open("/path/to/completed-run")
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
 lisa_explore_prepare_contrast_products(ws)
 }
 }

@@ -25,33 +25,32 @@ Exact annotated GSEA member tables are required for distribution variants.
 Legacy summary-only inputs retain their existing plots and record unavailable
 variants explicitly in the supplementary NES-variant manifest.}
 }
-\value{A list containing \code{comparison_name}, \code{output_dir},
-\code{universe}, the contrast \code{summary}, and plot/input manifests.}
+\value{With one collection in \code{universes}, a list containing
+\code{comparison_name}, \code{output_dir}, \code{universe}, the contrast
+\code{summary}, and plot/input manifests. With several collections, as by
+default, a named list with one such list per collection.}
 \description{Compares semantic category summaries from two compatible LISA analyses.}
 \examples{
-# A contrast consumes two completed single-analysis directories. The
-# sample project is fully offline; execution is interactive because the
-# prerequisite analyses create scientific results and figures.
-if (interactive()) {
-  project <- lisa_init_project(tempfile("lisa-contrast-project-"))
-  result <- run_lisa(file.path(project, "study.yml"))
-  analyses <- utils::read.delim(
-    file.path(result$output_dir, "single_de_status.tsv"),
-    check.names = FALSE,
-    stringsAsFactors = FALSE
-  )
-  contrast <- run_lisa_contrast(
-    contrast_a = analyses$output_dir[analyses$analysis_id == "response_a"],
-    contrast_b = analyses$output_dir[analyses$analysis_id == "response_b"],
-    output_dir = tempfile("lisa-contrast-example-"),
-    comparison_name = "response_a_vs_b",
-    contrast_a_label = "Response A",
-    contrast_b_label = "Response B",
-    universes = "GOBP-C2",
-    export_formats = "tsv",
-    verbose = FALSE
-  )
-  contrast$output_dir
-  head(contrast$summary)
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+analyses <- utils::read.delim(file.path(result$output_dir, "single_de_status.tsv"))
+contrast <- run_lisa_contrast(
+  contrast_a = analyses$output_dir[analyses$analysis_id == "response_a" &
+                                    analyses$collection == "GOBP-C2"],
+  contrast_b = analyses$output_dir[analyses$analysis_id == "response_b" &
+                                    analyses$collection == "GOBP-C2"],
+  output_dir = tempfile("lisa-contrast-"), comparison_name = "response_a_vs_b",
+  contrast_a_label = "Response A", contrast_b_label = "Response B",
+  universes = "GOBP-C2", export_formats = "tsv", verbose = FALSE
+)
+head(contrast$summary)
 }
 }

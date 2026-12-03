@@ -23,3 +23,20 @@ and \code{****} at P <= 0.0001. The exact P and simultaneous 95 percent
 minimum supported count d/N remain available in the category card.
 Rebuild the new copy with the installed \code{scripts/build_LISA_report.R} to
 create the STANDARD or FULL report and seal its new manifest.}
+\examples{
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+cfg$single_de <- cfg$single_de[1]
+cfg$contrasts <- NULL
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+refresh_lisa_support_grades(result$output_dir, tempfile("lisa-support-"),
+                            plot_formats = character())
+}
+}

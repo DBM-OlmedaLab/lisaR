@@ -183,7 +183,7 @@ test_that("presentation refresh is copy-only and does not recompute inference", 
   expect_false(dir.exists(file.path(root, "reject")))
 })
 
-test_that("compact result downloads preserve historical figures without a second results section", {
+test_that("compact result downloads retain the Lollipop graphs without a second results section", {
   e <- new.env(parent = globalenv())
   sys.source(system.file("scripts", "build_LISA_report.R", package = "lisaR"), envir = e)
   root <- tempfile("support-html-"); collection <- file.path(root, "outputs", "single_de", "A", "collection_GOCC")
@@ -204,7 +204,9 @@ test_that("compact result downloads preserve historical figures without a second
   html <- paste0(e$report_category_inference_downloads(collection, file.path(root, "report_pages", "single_de.html")),
     e$report_support_lollipops(collection, file.path(root, "report_pages", "single_de.html")))
   for (text in c('class="support-lollipop"', 'class="support-direction-lollipop"',
-    'class="support-historical-lollipops"', 'not all evaluated sets',
+    '<summary>Lollipop graphs</summary>',
+    'Direction views show the percentage of those sets with the same NES sign as the mean.',
+    'Minimum support shows how many of the evaluated sets are supported as enriched,',
     'data-category-results-tsv', 'Complete category results (TSV)', 'saved-figure.tsv.gz', 'saved-figure.R')) expect_match(html, text, fixed = TRUE)
   expect_false(grepl('\\* Significant category', html))
   expect_false(grepl('hommel-support-technical|support-results-table|Category enrichment: minimum supported extent', html))

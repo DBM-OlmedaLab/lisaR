@@ -16,6 +16,11 @@ validate_lisa_de_index <- function(de_index, base_dir = getwd(), require_files =
   )
   invisible(vapply(de_index$analysis_id, lisa_safe_id, character(1), field = "analysis_id"))
 
+  # Match execution's species contract even in read-only/no-file validation.
+  if ("species" %in% names(de_index)) {
+    invisible(lapply(de_index$species, lisa_species_contract))
+  }
+
   if (anyDuplicated(de_index$analysis_id)) {
     duplicated_ids <- unique(de_index$analysis_id[duplicated(de_index$analysis_id)])
     stop("de_index has duplicated analysis_id value(s): ", paste(duplicated_ids, collapse = ", "), call. = FALSE)
@@ -235,6 +240,12 @@ validate_lisa_contrast_index <- function(contrast_index, de_index = NULL) {
   if ("output_id" %in% names(contrast_index)) {
     present <- !is.na(contrast_index$output_id) & nzchar(as.character(contrast_index$output_id))
     invisible(vapply(contrast_index$output_id[present], lisa_safe_id, character(1), field = "output_id"))
+  }
+
+  if ("expected_direction" %in% names(contrast_index)) {
+    values <- contrast_index$expected_direction
+    for (value in values[!is.na(values) & nzchar(values)])
+      lisa_contrast_expected_direction(value)
   }
 
   if (anyDuplicated(contrast_index$contrast_id)) {

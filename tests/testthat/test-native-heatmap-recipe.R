@@ -1,5 +1,5 @@
 native_heatmap_fixture <- function() {
-  root <- tempfile("native-heatmap-generator-")
+  root <- lisa_test_short_tempfile("native-heatmap-generator-")
   analysis <- "HEATMAP_FIXTURE"; collection <- "GOCC"
   gene_dir <- file.path(root, "outputs", "gene_level", "single_de", analysis, "collection_GOCC")
   input_dir <- file.path(root, "outputs", "single_de", analysis, "collection_GOCC", "inputs")

@@ -63,7 +63,16 @@ Scientific tables and figures are copied byte for byte. The run itself is
 not modified.
 }
 \examples{
-\dontrun{
-export_lisa_report("results/my_run", "shared/my_run_export", name = "MyStudy_LISA")
-}
+run_dir <- tempfile("lisa-report-")
+dir.create(run_dir)
+writeLines("<html><body>Synthetic report</body></html>",
+           file.path(run_dir, "report_index.html"))
+index <- file.path(run_dir, "report_index.html")
+manifest <- data.frame(
+  relative_path = "report_index.html", role = "report", bytes = file.size(index),
+  sha256 = digest::digest(file = index, algo = "sha256"), integrity = "sha256"
+)
+utils::write.table(manifest, file.path(run_dir, "shareable_report_manifest.tsv"),
+                   sep = "\t", quote = FALSE, row.names = FALSE)
+export_lisa_report(run_dir, tempfile("lisa-export-"), name = "Synthetic")
 }

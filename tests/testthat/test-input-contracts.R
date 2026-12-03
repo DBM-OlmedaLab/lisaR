@@ -155,7 +155,7 @@ test_that("configured duplicate policies materialize effective downstream inputs
   mapped_path <- file.path(root, "mapped.tsv")
   de_mapping_path <- file.path(root, "de-mapping.tsv")
   write_lisa_tsv(data.frame(
-    symbol = c("DUP", "DUP", "B"), log2FC = c(1, 1, 1),
+    symbol = c("DUP", "DUP", "GENE01"), log2FC = c(1, 1, 1),
     padj = c(.9, .01, .2), rank_value = c(100, 1, 50)
   ), de_path)
   write_lisa_tsv(data.frame(
@@ -237,15 +237,15 @@ test_that("contract_manifest.tsv declares full_scope_analyses/full_scope_contras
   # contrast identity must be the composite id the report generator actually
   # matches against on disk (lisa_contrast_name(): "<contrast_id>_<output_id>",
   # with output_id overriding a bare contrast_id when declared).
-  root <- tempfile("lisa-full-scope-manifest-")
+  root <- lisa_test_short_tempfile("lisa-full-scope-manifest-")
   dir.create(root)
   de_path_a <- file.path(root, "de_a.tsv")
   de_path_b <- file.path(root, "de_b.tsv")
   lisaR:::write_lisa_tsv(data.frame(
-    symbol = c("A", "B"), log2FC = c(1, -1), padj = c(.01, .02), rank_value = c(2, -2)
+    symbol = c("GENE01", "GENE02"), log2FC = c(1, -1), padj = c(.01, .02), rank_value = c(2, -2)
   ), de_path_a)
   lisaR:::write_lisa_tsv(data.frame(
-    symbol = c("A", "B"), log2FC = c(0.5, -0.5), padj = c(.03, .04), rank_value = c(1, -1)
+    symbol = c("GENE01", "GENE02"), log2FC = c(0.5, -0.5), padj = c(.03, .04), rank_value = c(1, -1)
   ), de_path_b)
 
   testthat::local_mocked_bindings(

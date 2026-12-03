@@ -140,7 +140,10 @@ selected_main <- function(argv = commandArgs(TRUE)) {
   roots <- roots[!startsWith(roots, "report_pages/category_navigation/") |
                    dir.exists(file.path(source, roots))]
   gene_roots <- c(file.path("outputs/gene_level/single_de", contract$de$analysis_id),
-    if (length(contract$owners)) file.path("outputs/gene_level/category_contrasts", contract$owners))
+    vapply(seq_len(nrow(contract$contrasts)), function(i) {
+      row <- contract$contrasts[i, , drop = FALSE]
+      lisaR:::lisa_contrast_gene_layout(row, project_dir = source)$relative
+    }, character(1)))
   roots <- c(roots, gene_roots[dir.exists(file.path(source, gene_roots))])
   sources <- unlist(lapply(file.path(source, roots), selected_tree_files), use.names = FALSE)
   rel <- substring(sources, nchar(source) + 2L)
@@ -158,6 +161,11 @@ selected_main <- function(argv = commandArgs(TRUE)) {
     selected_fail("Saved extra figures fail manifest identity checks.")
   } else { afiles <- arel <- character() }
   if (anyDuplicated(c(rel, arel))) selected_fail("Colliding source paths.")
+  get("lisa_assert_report_paths", asNamespace("lisaR"))(c(rel, arel))
+  if (args$complete_missing == "true") {
+    get("lisa_check_selected_full_paths", asNamespace("lisaR"))(
+      source, out, contract$de, contract$contrasts, c(rel, arel))
+  }
   summary <- list(analyses = as.character(contract$de$analysis_id),
     contrasts = as.character(contract$contrasts$contrast_id),
     contrast_a = as.character(contract$contrasts$contrast_a),

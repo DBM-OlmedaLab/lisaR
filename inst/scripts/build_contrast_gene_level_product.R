@@ -206,8 +206,9 @@ paths_for <- function(project_dir, row, universe) {
   single_dir_b <- file.path(project_dir, "outputs", "gene_level", "single_de", row$contrast_b, paste0("collection_", universe))
   prefix_a <- paste(row$contrast_a, universe, "gene_level", sep = "_")
   prefix_b <- paste(row$contrast_b, universe, "gene_level", sep = "_")
-  out_dir <- file.path(project_dir, "outputs", "gene_level", "category_contrasts", contrast_name, paste0("collection_", universe))
-  prefix <- paste(row$output_id, universe, "contrast_gene_level", sep = "_")
+  layout <- lisaR:::lisa_contrast_gene_layout(row, universe, project_dir)
+  out_dir <- file.path(project_dir, layout$relative)
+  prefix <- layout$prefix
   list(
     contrast_name = contrast_name,
     contrast_table = contrast_table,
@@ -755,8 +756,8 @@ exact_gene_card <- function(cfg, paired, summary, paths) {
   rank <- match(cid, known)
   dir.create(paths$cards_dir, recursive = TRUE, showWarnings = FALSE)
   slug <- category_slug(cid)
-  png <- file.path(paths$cards_dir, sprintf("%02d_%s_contrast_category_card.png", rank, slug))
-  pdf <- file.path(paths$cards_dir, sprintf("%02d_%s_contrast_category_card.pdf", rank, slug))
+  png <- file.path(paths$cards_dir, sprintf("%02d_%s_card.png", rank, slug))
+  pdf <- file.path(paths$cards_dir, sprintf("%02d_%s_card.pdf", rank, slug))
   df <- paired[paired$category_id == cid, , drop = FALSE]
   n_genes_total <- length(unique(df$symbol))
   if (!isTRUE(plot_category_card(df, png, pdf, cfg))) {
@@ -839,8 +840,8 @@ main <- function() {
 
   # --- default FULL/CLI behaviour, unchanged --------------------------------
   dir.create(paths$cards_dir, recursive = TRUE, showWarnings = FALSE)
-  unlink(file.path(paths$cards_dir, "*_contrast_category_card.png"))
-  unlink(file.path(paths$cards_dir, "*_contrast_category_card.pdf"))
+  unlink(file.path(paths$cards_dir, "*_card.png"))
+  unlink(file.path(paths$cards_dir, "*_card.pdf"))
 
   category_ids <- select_top_category_ids(summary, cfg$top_categories)
   heatmap_category_ids <- heatmap_category_ids_for(summary)
@@ -860,8 +861,8 @@ main <- function() {
     n_genes_total <- length(unique(df$symbol))
     n_genes_visible <- ifelse(cfg$top_genes_per_category > 0, min(cfg$top_genes_per_category, n_genes_total), n_genes_total)
     slug <- category_slug(cid)
-    png <- file.path(paths$cards_dir, sprintf("%02d_%s_contrast_category_card.png", i, slug))
-    pdf <- file.path(paths$cards_dir, sprintf("%02d_%s_contrast_category_card.pdf", i, slug))
+    png <- file.path(paths$cards_dir, sprintf("%02d_%s_card.png", i, slug))
+    pdf <- file.path(paths$cards_dir, sprintf("%02d_%s_card.pdf", i, slug))
     ok <- plot_category_card(df, png, pdf, cfg)
     if (ok) {
       write_card_contract(df, png, cfg)
@@ -923,6 +924,13 @@ main <- function() {
     stringsAsFactors = FALSE
   )
   write_tsv(manifest, file.path(paths$out_dir, paste0(paths$prefix, "_manifest.tsv")))
+  # Only an actually empty biological family can replace the image product.
+  # A nonempty family whose renderer wrote nothing must still fail FULL's guard.
+  if (!nrow(paired) || !nrow(summary)) {
+    write_tsv(data.frame(status = "biologically_empty",
+      n_paired_gene_category_rows = nrow(paired), n_categories = nrow(summary)),
+      file.path(paths$out_dir, paste0(paths$prefix, "_paired_gene_products_empty.tsv")))
+  }
   write_readme(paths, cfg, row, summary, card_index)
   print(manifest)
 }

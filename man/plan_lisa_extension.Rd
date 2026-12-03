@@ -12,25 +12,25 @@ plan_lisa_extension(source_run, selection, exact_products = NULL)
 \value{A plan listing the requested figures and expected files.}
 \description{Identifies selected or full category figures without repeating enrichment or changing the original run.}
 \examples{
-# Planning an extension requires a verified scientific run. The installed
-# sample project is offline; the prerequisite run is kept interactive.
-if (interactive()) {
-  project <- lisa_init_project(tempfile("lisa-extension-project-"))
-  result <- run_lisa(file.path(project, "study.yml"))
-  selection <- list(
-    selection = list(
-      mode = "selected",
-      categories = "SYN_SIGNAL",
-      products = "member_gene_sets"
-    ),
-    report = list(
-      mode = "selected",
-      formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
-      source_data = TRUE,
-      recipes = FALSE
-    )
-  )
-  extension_plan <- plan_lisa_extension(result$output_dir, selection)
-  extension_plan$expected_files
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+cfg$single_de <- cfg$single_de[1]
+cfg$contrasts <- NULL
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+selection <- list(
+  selection = list(mode = "selected", categories = "SYN_SIGNAL",
+                   products = "member_gene_sets"),
+  report = list(mode = "selected",
+                formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
+                source_data = TRUE, recipes = FALSE)
+)
+plan_lisa_extension(result$output_dir, selection)$expected_files
 }
 }

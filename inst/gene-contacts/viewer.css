@@ -1,0 +1,142 @@
+/* Collection and module viewers; uses the report shell's local pastel palette. */
+:is(.contact-viewer, #contact-modules) * { box-sizing: border-box; }
+:is(.contact-viewer, #contact-modules) [hidden] { display: none !important; }
+.contact-viewer { line-height: 1.5; }
+.contact-viewer main { max-width: 1472px; margin: 0 auto; padding: 20px 24px 44px; }
+:is(.contact-viewer, #contact-modules) .contact-bar, :is(.contact-viewer, #contact-modules) .view-nav { max-width: 1472px; margin: 0 auto; display: flex; gap: 12px; padding: 12px 24px 0; align-items: center; flex-wrap: wrap; }
+:is(.contact-viewer, #contact-modules) .contact-bar h1 { margin: 0; font-size: 1.35rem; }
+:is(.contact-viewer, #contact-modules) .contact-bar label { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 650; }
+:is(.contact-viewer, #contact-modules) .view-nav { padding-bottom: 8px; gap: 6px; }
+:is(.contact-viewer, #contact-modules) button, :is(.contact-viewer, #contact-modules) select, :is(.contact-viewer, #contact-modules) input { font: inherit; color: inherit; }
+:is(.contact-viewer, #contact-modules) button, :is(.contact-viewer, #contact-modules) select, :is(.contact-viewer, #contact-modules) input { min-height: 34px; padding: 4px 9px; border: 1px solid #b8c9d9; border-radius: 6px; background: white; }
+:is(.contact-viewer, #contact-modules) button:not(:disabled), :is(.contact-viewer, #contact-modules) select, :is(.contact-viewer, #contact-modules) summary { cursor: pointer; }
+:is(.contact-viewer, #contact-modules) button:hover:not(:disabled), :is(.contact-viewer, #contact-modules) .view-nav button[aria-current] { background: var(--style-blue); }
+:is(.contact-viewer, #contact-modules) .view-nav button[aria-current] { box-shadow: inset 0 -2px #58778f; font-weight: 700; }
+:is(.contact-viewer, #contact-modules) :focus-visible { outline: 3px solid #335d81; outline-offset: 2px; }
+:is(.contact-viewer, #contact-modules) button:disabled { opacity: .55; }
+:is(.contact-viewer, #contact-modules) a, :is(.contact-viewer, #contact-modules) .link { color: #28557b; }
+:is(.contact-viewer, #contact-modules) .link { border: 0; padding: 0; min-height: 0; background: transparent; text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+:is(.contact-viewer, #contact-modules) .muted { color: var(--style-muted); }
+:is(.contact-viewer, #contact-modules) .methods, :is(.contact-viewer, #contact-modules) .panel, :is(.contact-viewer, #contact-modules) .detail, :is(.contact-viewer, #contact-modules) .module-card { border: 1px solid var(--style-line); border-radius: 10px; padding: 14px 18px; background: #fff; }
+:is(.contact-viewer, #contact-modules) .methods { background: #f6faf8; margin-bottom: 16px; }
+:is(.contact-viewer, #contact-modules) .methods p { margin: 0 0 8px; }
+:is(.contact-viewer, #contact-modules) .parameters, :is(.contact-viewer, #contact-modules) .downloads, :is(.contact-viewer, #contact-modules) .controls, :is(.contact-viewer, #contact-modules) .pager, :is(.contact-viewer, #contact-modules) .search, :is(.contact-viewer, #contact-modules) .matrix-key, :is(.contact-viewer, #contact-modules) .suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; }
+:is(.contact-viewer, #contact-modules) .settings { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; }
+:is(.contact-viewer, #contact-modules) .settings, :is(.contact-viewer, #contact-modules) .downloads { font-size: .82rem; }
+:is(.contact-viewer, #contact-modules) .parameters { margin: 0; }
+:is(.contact-viewer, #contact-modules) .parameters div { display: inline-flex; gap: 5px; }
+:is(.contact-viewer, #contact-modules) .parameters dt { color: var(--style-muted); }
+:is(.contact-viewer, #contact-modules) .parameters dd { margin: 0; font-weight: 680; }
+:is(.contact-viewer, #contact-modules) .figures { margin-top: 6px; font-size: .87rem; }
+:is(.contact-viewer, #contact-modules) h2, :is(.contact-viewer, #contact-modules) h3 { margin: 0 0 .45em; color: var(--style-ink); }
+:is(.contact-viewer, #contact-modules) h4 { margin: .75em 0 .25em; }
+:is(.contact-viewer, #contact-modules) p { margin: .55em 0; }
+:is(.contact-viewer, #contact-modules) .search { margin: 10px 0 4px; }
+:is(.contact-viewer, #contact-modules) .search label, :is(.contact-viewer, #contact-modules) .controls label { font-weight: 650; }
+:is(.contact-viewer, #contact-modules) .search input { width: min(230px, 100%); }
+:is(.contact-viewer, #contact-modules) .table-wrap { overflow: auto; }
+:is(.contact-viewer, #contact-modules) table { width: 100%; border-collapse: collapse; font-size: .91rem; font-variant-numeric: tabular-nums; }
+:is(.contact-viewer, #contact-modules) th, :is(.contact-viewer, #contact-modules) td { padding: 7px 9px; border-bottom: 1px solid var(--style-line); text-align: left; vertical-align: top; }
+:is(.contact-viewer, #contact-modules) thead th { background: var(--style-blue); color: var(--style-ink); vertical-align: bottom; }
+:is(.contact-viewer, #contact-modules) th button { border: 0; background: transparent; padding: 0 4px; text-align: left; font-weight: 700; }
+:is(.contact-viewer, #contact-modules) tbody tr:nth-child(even) { background: #f7f9fb; }
+:is(.contact-viewer, #contact-modules) .num { text-align: right; white-space: nowrap; }
+:is(.contact-viewer, #contact-modules) .stat-pos { color: #2070A2; font-weight: 700; }
+:is(.contact-viewer, #contact-modules) .stat-neg { color: #B94B25; font-weight: 700; }
+:is(.contact-viewer, #contact-modules) .pager { margin-top: 10px; }
+:is(.contact-viewer, #contact-modules) .detail, :is(.contact-viewer, #contact-modules) .module-card { background: #fbfdfe; margin: 14px 0; scroll-margin-top: 130px; }
+:is(.contact-viewer, #contact-modules) .detail-head, :is(.contact-viewer, #contact-modules) .module-grid { display: grid; gap: 8px 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+:is(.contact-viewer, #contact-modules) .detail-head { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+:is(.contact-viewer, #contact-modules) .shared-list { overflow: auto; max-height: min(65vh, 600px); padding: 0 9px; }
+:is(.contact-viewer, #contact-modules) .witness li, :is(.contact-viewer, #contact-modules) .module-grid li, :is(.contact-viewer, #contact-modules) .module-grid td { overflow-wrap: anywhere; }
+:is(.contact-viewer, #contact-modules) .detail details { margin: 7px 0; }
+:is(.contact-viewer, #contact-modules) details > summary { color: #2f4a60; font-weight: 650; }
+:is(.contact-viewer, #contact-modules) .matrix-key { margin: 5px 0 9px; font-size: .88rem; }
+:is(.contact-viewer, #contact-modules) .gradient { display: inline-block; width: 78px; height: 13px; border: 1px solid #b8c9d9; background: linear-gradient(to right, #f4f8fc, #2165a4); }
+:is(.contact-viewer, #contact-modules) .heatmap { display: block; }
+:is(.contact-viewer, #contact-modules) .tile { cursor: pointer; }
+:is(.contact-viewer, #contact-modules) .tile text { pointer-events: none; }
+:is(.contact-viewer, #contact-modules) .tile:focus rect, :is(.contact-viewer, #contact-modules) .tile:hover rect, :is(.contact-viewer, #contact-modules) .tile[aria-pressed="true"] rect { stroke: #141e28; stroke-width: 2.2; }
+:is(.contact-viewer, #contact-modules) .network { width: 100%; height: auto; border: 1px solid var(--style-line); border-radius: 7px; background: #f5f8fb; }
+:is(.contact-viewer, #contact-modules) .network { display: block; max-width: 300px; }
+:is(.contact-viewer, #contact-modules) .network-edge, :is(.contact-viewer, #contact-modules) .network-node { cursor: pointer; outline-offset: 1px; }
+:is(.contact-viewer, #contact-modules) .edge-visible { stroke: #52677b; stroke-linecap: round; pointer-events: none; }
+:is(.contact-viewer, #contact-modules) .edge-hit { stroke: transparent; stroke-width: 11; stroke-linecap: round; }
+:is(.contact-viewer, #contact-modules) .network-edge:is(:hover, :focus, [aria-pressed="true"]) .edge-visible { stroke: #152c42; stroke-opacity: 1; }
+:is(.contact-viewer, #contact-modules) .network-node .dot { stroke: white; stroke-width: 1; }
+:is(.contact-viewer, #contact-modules) .network-node .medoid { stroke: #182839; stroke-width: 2.5; }
+:is(.contact-viewer, #contact-modules) .number-badge { fill: #f4f8fb; stroke: #a4b3c0; }
+:is(.contact-viewer, #contact-modules) .badge-leader { stroke: #617385; }
+:is(.contact-viewer, #contact-modules) .network-node text { fill: #182839; font-size: 12px; font-weight: 700; pointer-events: none; }
+:is(.contact-viewer, #contact-modules) .network-node:is(:hover, :focus, [aria-pressed="true"]) .number-badge { fill: #d9ebf6; stroke: #182839; }
+:is(.contact-viewer, #contact-modules) .network-sets { padding-left: 2em; margin: 10px 0; }
+:is(.contact-viewer, #contact-modules) .network-sets li { margin-bottom: 4px; }
+:is(.contact-viewer, #contact-modules) .network-sets li span { margin-right: .5em; }
+:is(.contact-viewer, #contact-modules) .network-sets li .muted { font-size: .87em; }
+:is(.contact-viewer, #contact-modules) .network-tooltip {
+  margin-top: 6px;
+  padding: 10px 12px; max-height: 230px; overflow-y: auto; overflow-wrap: anywhere;
+  background: #fff; border: 1px solid #7594ac; border-radius: 7px;
+  box-shadow: 0 4px 16px #152c4226; pointer-events: none; font-size: .9rem;
+}
+:is(.contact-viewer, #contact-modules) .network-tooltip.pinned { pointer-events: auto; }
+:is(.contact-viewer, #contact-modules) .network-tooltip p:last-child { margin-bottom: 0; }
+:is(.contact-viewer, #contact-modules) .module-grid { align-items: start; }
+:is(.contact-viewer, #contact-modules) .module-grid .table-wrap { max-height: 360px; }
+:is(.contact-viewer, #contact-modules) .module-grid ul, :is(.contact-viewer, #contact-modules) .witness { margin: 0; padding-left: 18px; }
+:is(.contact-viewer, #contact-modules) .core-bar { display: inline-block; margin-left: 6px; height: .47em; border-radius: 3px; background: #668aaa; min-width: 2px; }
+@media (max-width: 660px) {
+  .contact-viewer main { padding: 12px; }
+  :is(.contact-viewer, #contact-modules) .panel, :is(.contact-viewer, #contact-modules) .methods, :is(.contact-viewer, #contact-modules) .detail, :is(.contact-viewer, #contact-modules) .module-card { padding: 12px; }
+  :is(.contact-viewer, #contact-modules) .detail-head, :is(.contact-viewer, #contact-modules) .module-grid { grid-template-columns: 1fr; }
+  :is(.contact-viewer, #contact-modules) .contact-bar, :is(.contact-viewer, #contact-modules) .view-nav { padding-left: 12px; padding-right: 12px; }
+  :is(.contact-viewer, #contact-modules) .contact-bar label { margin-left: 0; }
+  .contact-viewer .lisa-shared-shell { position: static; }
+}
+
+:is(.contact-viewer, #contact-modules, .contact-summary) .help-button {
+  border-radius: 50%;
+  min-width: 1.65rem;
+  padding: .05rem .35rem;
+  font-size: .86rem;
+  vertical-align: middle;
+}
+:is(.contact-viewer, #contact-modules, .contact-summary) #contact-help {
+  max-width: min(35rem, calc(100vw - 3rem));
+  color: #253641;
+  border: 1px solid #9eb0bf;
+  border-radius: .75rem;
+  padding: 1.2rem 1.4rem;
+}
+:is(.contact-viewer, #contact-modules, .contact-summary) #contact-help::backdrop { background: rgba(23, 39, 56, .42); }
+:is(.contact-viewer, #contact-modules, .contact-summary) #contact-help h2 { margin-top: 0; }
+:is(.contact-viewer, #contact-modules) .download-data, :is(.contact-viewer, #contact-modules) .module-full { margin: .45rem 0; }
+:is(.contact-viewer, #contact-modules) .module-actions { margin-top: .65rem; }
+:is(.contact-viewer, #contact-modules) .incidence { max-height: 27rem; overflow: auto; }
+:is(.contact-viewer, #contact-modules) .incidence table { width: max-content; min-width: 100%; }
+:is(.contact-viewer, #contact-modules) .incidence th { position: sticky; top: 0; z-index: 1; background: #edf3f8; }
+:is(.contact-viewer, #contact-modules) .incidence :is(th, td):not(:first-child) { text-align: center; }
+:is(.contact-viewer, #contact-modules) .incidence-dot { color: #2070a2; }
+
+#contact-modules {
+  --style-ink: #172b3a;
+  --style-line: #cedbe4;
+  --style-blue: #e9f1f8;
+  --style-muted: #4a5c6b;
+  margin-block: 1rem;
+}
+.contact-module-heading { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+#contact-modules tr.contact-selected-gene { background: #fff0bd; }
+#contact-modules .incidence { position: relative; }
+.contact-child-categories { display: flex; gap: .5em 1.5em; flex-wrap: wrap; }
+.leading-edge-connections > summary { cursor: pointer; }
+.leading-edge-connections > summary h2 { display: inline; }
+main.supercategory-card > :is(.panel, .counts, p:has(#gene-explorer)),
+main.supercategory-card > .toolbar > :not(:first-child) { display: none; }
+.contact-viewer .matrix-category-link text { fill: #28557b; text-decoration: underline; }
+
+#contact-modules .module-card :is(h4, h5) { margin: 0 0 .45em; }
+#contact-modules .module-full, .leading-edge-connections #matrix { scroll-margin-top: 10rem; }
+
+.de-value { white-space: nowrap; overflow-wrap: normal; }
+.de-unavailable { color: #647483; }

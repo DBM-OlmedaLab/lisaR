@@ -24,6 +24,8 @@ extensions and never completes missing products.
 error when it is unavailable and never installs it automatically.}
 \examples{
 \dontrun{
-explore_lisa_run("/path/to/completed-run")
+project <- lisa_init_project(tempfile("lisa-app-"))
+result <- run_lisa(file.path(project, "study.yml"))
+explore_lisa_run(result$output_dir)
 }
 }

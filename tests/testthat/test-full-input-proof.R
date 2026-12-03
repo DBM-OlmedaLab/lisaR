@@ -79,7 +79,8 @@ test_that("malformed, tampered, unsafe, orphan and required missing proofs fail 
   # Legacy compatibility cannot prove that a missing sidecar never existed.
   expect_silent(lisaR:::lisa_rebase_run_text_paths(f$root, f$root, f$root))
   f <- proof_fixture(); target <- paste0(f$root, "-outside.rds")
-  file.copy(f$proof, target); unlink(f$proof); file.symlink(target, f$proof)
+  file.copy(f$proof, target); unlink(f$proof)
+  skip_if_not(isTRUE(suppressWarnings(file.symlink(target, f$proof))), "symbolic links unavailable")
   expect_error(lisaR:::lisa_read_full_input_proof(f$marker, f$fp, f$root), "(link|Symbolic)")
 })
 

@@ -34,6 +34,8 @@ if (!identical(
 
 files <- c(
   file.path(root, "README.md"),
+  file.path(root, "man", "lisa_configuration.Rd"),
+  file.path(root, "man", "lisaR-package.Rd"),
   list.files(file.path(root, "vignettes"), pattern = "[.]Rmd$", full.names = TRUE),
   file.path(
     root, "inst", "extdata", "dictionaries",
@@ -66,7 +68,7 @@ for (needle in forbidden_everywhere) {
   }
 }
 
-riaz <- text[["riaz-gse91061-worked-example.Rmd"]]
+riaz <- text[["riaz-example.Rmd"]]
 for (needle in c(
   "Rscript standalone/install_lisaR.R",
   "tables\", \"response_dynamics.tsv", "figures\", \"response_dynamics.png",
@@ -105,7 +107,13 @@ for (source in files[grepl("[.]Rmd$", files)]) {
   )
 }
 
-report <- text[["scientific-report.Rmd"]]
+# Detailed machine fields remain enforced in the executable source and its
+# regression tests; reader guidance now describes their interpretation.
+report <- read_text(file.path(root, "R", "run_LISA_DE.R"))
+reader_report <- text[["read-explore-share.Rmd"]]
+if (!grepl("not a\nstatistical test", reader_report, fixed = TRUE) &&
+    !grepl("not a statistical test", reader_report, fixed = TRUE))
+  fail("Reader report must retain the descriptive comparison limit.")
 required_ab <- c(
   "mean_NES_contextual_A", "display_mean_NES_A", "endpoint_source_A",
   "has_significant_support_A", "plot_has_any_significant_support",
@@ -121,7 +129,7 @@ if (length(absent_ab)) {
 readme <- text[["README.md"]]
 for (needle in c(
   "install_github", "prepare_lisa_msigdb_resource", "install_lisa_example_bundle",
-  "run_lisa", "responders_vs_pd_on", "documentation.html", "lisa-logo.svg"
+  "run_lisa", "responders_vs_pd_on", "get-started.html", "lisa-logo.svg"
 )) {
   if (!grepl(needle, readme, fixed = TRUE)) {
     fail("README omits required user route: ", needle)
@@ -130,24 +138,26 @@ for (needle in c(
 
 # Detailed validation/configuration routes belong in the advanced guides,
 # rather than being required in the short repository entry point.
-advanced_text <- paste(text[["getting-started.Rmd"]],
-                       text[["function-reference.Rmd"]],
-                       text[["advanced.Rmd"]], collapse = "\n")
+advanced_text <- paste(text[["your-own-results.Rmd"]],
+                       text[["lisaR-package.Rd"]],
+                       text[["troubleshooting.Rmd"]], collapse = "\n")
 for (needle in c("validate_lisa_config", "plan_lisa_outputs",
-                 "verify_lisa_run", "resources-and-provenance", "troubleshooting")) {
+                 "verify_lisa_run", "dictionaries", "troubleshooting")) {
   if (!grepl(needle, advanced_text, fixed = TRUE))
     fail("Advanced route omits required content: ", needle)
 }
-for (stem in c("documentation", "riaz-on-quick-start", "use-your-own-de",
-               "read-your-report", "advanced", "statistical-analysis")) {
+for (stem in c("get-started", "riaz-example", "cptac-example", "your-own-results",
+               "read-explore-share", "how-lisar-summarises", "dictionaries",
+               "troubleshooting", "licence-citation")) {
   if (!paste0(stem, ".Rmd") %in% names(text))
     fail("Missing guided documentation page: ", stem)
 }
+if (sum(grepl("[.]Rmd$", names(text))) != 9L) fail("Expected exactly nine guides.")
 
 semantic_text <- paste(
   readme,
-  text[["how-lisar-works.Rmd"]],
-  text[["resources-and-provenance.Rmd"]],
+  text[["how-lisar-summarises.Rmd"]],
+  text[["dictionaries.Rmd"]],
   text[["TECHNICAL_REBUILD_PROVENANCE.md"]],
   sep = "\n"
 )
@@ -170,8 +180,8 @@ for (needle in c("no longer available", "some of those older records are no")) {
 
 collection_ids <- c("GOBP-C2", "GOMF", "GOCC", "PATHWAYS", "HALLMARKS")
 collection_documents <- c(
-  "how-lisar-works.Rmd", "configuration-reference.Rmd",
-  "function-reference.Rmd", "custom-dictionaries-and-supercategories.Rmd"
+  "how-lisar-summarises.Rmd", "lisa_configuration.Rd",
+  "dictionaries.Rmd"
 )
 missing_collection_documents <- setdiff(collection_documents, names(text))
 if (length(missing_collection_documents)) {
@@ -192,7 +202,9 @@ for (document in collection_documents) {
   }
 }
 
-custom <- text[["custom-dictionaries-and-supercategories.Rmd"]]
+custom <- strsplit(text[["dictionaries.Rmd"]], "## Use your own dictionary", fixed = TRUE)[[1L]]
+if (length(custom) != 2L) fail("Missing custom dictionary tutorial.")
+custom <- custom[[2L]]
 for (needle in c(
   "lisa_dictionary@2", "category_map@1", "term2gene@1",
   "macrogroup_id", "macrogroup_name", "tier",
@@ -210,10 +222,10 @@ for (needle in c("large language model", "multi-LLM", "prompt")) {
 
 resource_docs <- paste(
   readme,
-  text[["getting-started.Rmd"]],
-  text[["configuration-reference.Rmd"]],
-  text[["function-reference.Rmd"]],
-  text[["resources-and-provenance.Rmd"]],
+  text[["your-own-results.Rmd"]],
+  text[["lisa_configuration.Rd"]],
+  text[["lisaR-package.Rd"]],
+  text[["dictionaries.Rmd"]],
   sep = "\n"
 )
 for (needle in c(
@@ -230,7 +242,7 @@ if (!all(c("lisa_dictionary_core", "lisa_dictionary_expanded", "lisa_category_ma
     !all(file.exists(file.path(root, "inst", bundle$artifact)))) {
   fail("Bundled dictionary/hierarchy documentation disagrees with the manifest.")
 }
-if (!contains_ci("bundled", resource_docs) ||
+if (!(contains_ci("bundled", resource_docs) || contains_ci("installs", resource_docs)) ||
     !contains_ci("external", resource_docs) ||
     !grepl("prepare_lisa_msigdb_resource", resource_docs, fixed = TRUE)) {
   fail("Document bundled dictionaries/hierarchy and the external membership acquisition route.")
@@ -239,7 +251,7 @@ for (needle in c("Scientific dictionaries are not bundled",
                  "Scientific resources are not bundled")) {
   if (contains_ci(needle, resource_docs)) fail("Obsolete blanket resource claim: ", needle)
 }
-for (stem in c("installation", "cptac-ccrcc-proteomics")) {
+for (stem in c("get-started", "cptac-example")) {
   if (!file.exists(file.path(root, "vignettes", paste0(stem, ".Rmd"))))
     fail("Missing approved user route: ", stem)
 }

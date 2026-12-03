@@ -1,0 +1,284 @@
+---
+title: "How lisaR summarises categories"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{6. How lisaR summarises categories}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+This guide explains the numbers on a lisaR category plot: the dot, its size,
+the stars and the count written as d/N. It says what each one measures and
+what it does not. You need no R for this guide; it helps to have a report
+open, such as the one you made in [Get started](get-started.html).
+
+The examples come from the on-treatment comparison of the melanoma study in
+[Worked example: melanoma RNA-seq](riaz-example.html): patients whose
+tumours responded to nivolumab compared with patients whose disease
+progressed, with positive values higher in responders.
+
+## What happens in a run
+
+```{r workflow-figure, echo=FALSE, out.width="100%", fig.alt="Diagram: differential-expression results enter lisaR, which runs gene-set enrichment with the gene-set memberships, groups the results with the LISA dictionary and saves a report. Browsing the report, generating selected figures and exporting it reuse the saved results.", fig.cap="lisaR starts from your differential-expression table. Browsing the report, making a new figure from it or exporting it reuses the saved results and does not repeat the analysis."}
+knitr::include_graphics("figures/lisa-workflow.png")
+```
+
+lisaR does three things in order:
+
+1. It runs gene set enrichment analysis (GSEA) on the gene sets of each
+   collection, using the signed statistic of your table to put the genes in
+   order.
+2. It looks up each gene set in the LISA dictionary, which says to which
+   biological categories the gene set belongs.
+3. It summarises each category from the results of its gene sets, and tests
+   the category as a whole.
+
+The dictionary was prepared before your study, with the help of large
+language models. During your run lisaR uses those fixed assignments and sends
+nothing to a language model. [The LISA dictionaries, and using your
+own](dictionaries.html) explains how the dictionaries were built.
+
+## What GSEA gives for each gene set
+
+lisaR runs GSEA with the `fgsea` package. A gene set takes part only if
+between 10 and 600 of its genes are in your ranked list. For each of these
+gene sets, lisaR keeps:
+
+- the **NES** (normalised enrichment score). The ranked list puts the genes
+  in order from the most increased to the most decreased in your comparison.
+  A positive NES means that the genes of the set sit mostly at the top of
+  that list; a negative NES means that they sit mostly at the bottom.
+- the **P value** and the **adjusted P value** that `fgsea` calculates. The
+  adjusted P value is corrected for the number of gene sets tested in that
+  collection.
+- the **leading edge**: the genes that contribute most to the score.
+
+The category statistics below depend on the GSEA P values of the gene sets,
+which can overestimate significance because genes are not independent of one
+another (Wu and Smyth 2012,
+[doi:10.1093/nar/gks461](https://doi.org/10.1093/nar/gks461)).
+
+GSEA results can differ slightly between versions of `fgsea`. Each run records
+the version in `effective_environment.tsv`, and the GSEA settings in the file
+ending `_ranking_qc.tsv` in each collection's `qc` folder.
+
+## From gene sets to categories
+
+A **category** groups gene sets about one biological theme, such as
+*Cell cycle and proliferation*. A **supercategory** groups related categories,
+such as *Proliferation and cell cycle*; it orders the plot and appears as the
+bold label on its left.
+
+One gene set can belong to more than one category. In the `PATHWAYS`
+collection, for example, the supercategory `PI3K_AKT_MTOR` holds 59 different
+gene sets but 88 category assignments, because some gene sets belong to two
+of its categories. The result of such a gene set counts in each of its
+categories.
+
+Gene sets that the dictionary does not assign to any category are still
+tested. They stay in the complete GSEA tables of the report, and for
+`GOBP-C2`, `GOMF` and `GOCC` also in a separate table called
+`OTHER_UNCLASSIFIED`. They take part in the category test described below,
+but they do not appear in the category plots. The `HALLMARKS` collection is reported gene set by gene set, without
+categories.
+
+## The dot: mean NES
+
+```{r riaz-figure, echo=FALSE, out.width="100%", fig.alt="Category plot for the on-treatment comparison of the melanoma study, GOBP-C2 collection: stars in a middle column and mean NES dots on the right for 40 categories in ten supercategories. Most immune categories have four stars and a positive mean NES; TGF-beta and SMAD signaling and Peroxisome and fatty acid oxidation have a dot but no star.", fig.cap="On-treatment comparison of the melanoma study, collection `GOBP-C2`, as the report shows it under **Category significance**. Positive values are higher in responders."}
+knitr::include_graphics("figures/how-lisar-summarises-riaz-on.png")
+```
+
+The dot of a category is the **mean NES** of its gene sets that are
+significant on their own, that is, whose GSEA adjusted P value is 0.25 or
+less. The size of the dot is the number of those gene sets. The threshold of
+0.25 is the default; it is recorded with each run.
+
+For *Adaptive immunity and antigen presentation*, 238 gene sets reach that
+threshold, 237 of them with a positive NES, and their mean NES is 2.13. Their
+genes sit mostly towards the top of the ranked list, among the genes higher
+in responders.
+
+The mean NES describes the category; it is not a test. A mean close to zero
+can hide two opposite groups. *Nucleotide metabolism* has 61 gene sets at the
+threshold: 32 with a positive NES and 29 with a negative NES. Their mean NES
+is 0.03, so the dot sits on the zero line, while the median is 1.24. The
+**direction** and **dispersion** views of the report show the median and the
+share of gene sets on each side; [Read, explore and share a
+report](read-explore-share.html) shows the four views.
+
+The table behind each category plot also gives `min_padj`, the smallest
+adjusted P value among the category's gene sets. It belongs to one gene set
+and is not a test of the category.
+
+## The stars: the category test
+
+The stars come from a separate test, made for each category. It asks whether
+at least one gene set in the category is enriched. Its result is the
+**adjusted category P**:
+
+| Stars | Adjusted category P |
+|---|---:|
+| `*` | 0.05 or less |
+| `**` | 0.01 or less |
+| `***` | 0.001 or less |
+| `****` | 0.0001 or less |
+
+A star says that lisaR found evidence that at least one gene set of the
+category is enriched. It does not say how many, how strongly or in which
+direction. A category without a star is either not significant or could not
+be tested, for example because none of its gene sets had between 10 and 600
+genes in your table. The category evidence page says which.
+
+How the test works:
+
+- It uses the raw GSEA P values, not the adjusted ones.
+- All gene sets of one comparison form a single group, called the family:
+  every gene set that took part in GSEA in the four collections `GOBP-C2`,
+  `GOMF`, `GOCC` and `PATHWAYS`, including the unclassified ones. In the
+  melanoma example the family has 10,361 gene sets. `HALLMARKS` is not part of
+  it.
+- A gene set that appears in more than one collection counts once, with its
+  largest P value.
+- A gene set that took part but has no P value counts with a P value of 1.
+- lisaR corrects for the whole family at once with robust Hommel closed
+  testing (Goeman and colleagues, 2019). The adjusted category P is already
+  corrected; lisaR applies no further correction to it.
+
+The threshold for a star does not depend on the dot. A category can have
+three stars and a small dot, or a large dot and no star.
+
+## d/N: how many gene sets at least
+
+The category evidence page shows, next to the adjusted P, a count written as
+**d/N**. N is the number of the category's gene sets that were tested and
+have a P value. With 95% confidence, at least d of them are enriched. The
+page also gives d as a percentage of N, and a band from S1 to S5:
+
+| Band | d as a share of N |
+|---|---|
+| S1 | more than 0 and less than 10% |
+| S2 | 10% to less than 25% |
+| S3 | 25% to less than 50% |
+| S4 | 50% to less than 75% |
+| S5 | 75% to 100% |
+
+In the melanoma example:
+
+| Category | Stars | Adjusted category P | d/N | Shown as |
+|---|---|---:|---:|---|
+| Adaptive immunity and antigen presentation | `****` | 2.9 × 10^-70^ | 104/254 | `S3 · ≥40.94% · 104/254` |
+| Carbohydrate metabolism and glycolysis | `*` | 0.043 | 1/112 | `S1 · ≥0.89% · 1/112` |
+| Peroxisome and fatty acid oxidation | none | 0.12 | 0/12 | no band |
+
+For *Adaptive immunity and antigen presentation*, at least 104 of its 254
+tested gene sets are enriched. For *Carbohydrate metabolism and glycolysis*,
+the evidence supports at least one of 112.
+
+Read d as a minimum: the true number can be larger. It is also a different
+count from the number of gene sets that pass the 0.25 threshold of the dot.
+A d of 0 means only that the test could not support any enriched gene set.
+When N is 0, the category could not be tested. Do not add d across
+categories: the same gene set can count in several of them.
+
+## Why a category can have a dot but no star
+
+*TGF-beta and SMAD signaling* has 28 gene sets at the 0.25 threshold, with a
+mean NES of 1.25; the smallest adjusted P value among them is 0.0009. It has
+no star: its adjusted category P is 1, and d/N is 0/101.
+
+The two numbers answer different questions. The GSEA adjusted P value of each
+gene set allows a share of false positives among the gene sets called
+significant in one collection. The category test keeps the chance of even one
+false positive low across all 10,361 gene sets of the comparison at once. That
+is a stricter standard, and some categories with many gene sets at 0.25 do not
+meet it.
+
+Use the dot to see where a category's significant gene sets point and the
+stars to see which categories have evidence of enrichment. Report the
+adjusted category P and d/N when you describe a category; report the mean NES
+as a description.
+
+## Comparing two analyses
+
+Each comparison has its own family and its own category tests. In a report
+with two comparisons, such as before and during treatment, the profile
+comparison (for example ON minus PRE) subtracts one mean NES from the other.
+It describes the difference; it is not a statistical test of it. A category
+with a star in one comparison and none in the other has not been shown to
+differ between them. Testing whether a change differs between conditions
+needs a model fitted to the original data.
+
+## Over-representation analysis
+
+lisaR can also run an over-representation analysis (ORA), but only if you ask
+for it: add `pipeline = list(run_ora = TRUE)` to `run_lisa()`. ORA does not
+use the ranked list.
+It takes the genes with a differential-expression adjusted P value of 0.05 or
+less and an absolute log2 fold change of at least 0.58, and asks whether each
+gene set contains more of them than expected by chance. Increased and
+decreased genes are tested separately. The background is every gene in your
+table.
+
+The test is one-sided and hypergeometric, which is equivalent to Fisher's
+exact test. lisaR adjusts the P values with the Benjamini-Hochberg method
+within each comparison, collection and direction. With fewer than 5 selected
+genes, or fewer than 10 genes in the background, ORA gives no result. ORA
+results are reported apart from GSEA, and the category test uses GSEA P values
+only.
+
+## What stays fixed after a run
+
+Opening the report, making a new figure from it in R or Shiny, or exporting a
+portable copy reuses the saved results. None of these repeats the
+differential expression, GSEA or ORA, and none changes the dictionary
+assignments. A run records what it used, so that you can check it later:
+
+| File in the run folder | What it records |
+|---|---|
+| `effective_environment.tsv` | The version of R and of every package used, including `fgsea` and `hommel` |
+| `resource_inventory.tsv` | The dictionary, category map and gene-set memberships used, with their checksums |
+| `…_ranking_qc.tsv`, in the `qc` folder of each collection | The ranking column, the number of genes and gene sets, and the GSEA settings |
+| `run_manifest.tsv` | Every file of the report, with its size and checksum |
+
+`verify_lisa_run()` compares the folder with `run_manifest.tsv` and reports
+any file that is missing or has changed; [Read, explore and share a
+report](read-explore-share.html) shows when to use it.
+
+## Quick check when you read a category
+
+| What you see | What it means |
+|---|---|
+| Stars and a dot well away from zero | At least one gene set is enriched, and the significant gene sets point mostly to the side of the dot. |
+| A dot and no star | Gene sets pass the 0.25 threshold, but the category test did not find evidence at the level of the whole comparison. |
+| Stars and a dot near zero | At least one gene set is enriched; the significant gene sets point both ways. Look at the direction view and the gene sets. |
+| No dot and no star | No gene set of the category reached the 0.25 threshold, or the category could not be tested. |
+| A star in one comparison but not in the other | Not evidence of a difference between the comparisons. |
+
+## References
+
+- Goeman JJ, Meijer RJ, Krebs TJP, Solari A (2019). Simultaneous control of
+  all false discovery proportions in large-scale multiple hypothesis
+  testing. *Biometrika* 106, 841-856.
+  [doi:10.1093/biomet/asz041](https://doi.org/10.1093/biomet/asz041).
+- The [fgsea](https://bioconductor.org/packages/fgsea/) and
+  [hommel](https://cran.r-project.org/package=hommel) packages document their
+  methods.
+
+[Licence and citation](licence-citation.html) lists what to cite when you
+publish results from lisaR.
+
+## Where to go next
+
+- [Read, explore and share a report](read-explore-share.html). Where to find
+  the category evidence page, the four views of a category plot and the genes
+  behind each gene set.
+- [The LISA dictionaries, and using your own](dictionaries.html). How the
+  categories were built, and how to use your own.
+- [Troubleshooting](troubleshooting.html). What to do when a category view or
+  its stars are missing.

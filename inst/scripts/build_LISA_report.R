@@ -634,7 +634,13 @@ report_unclassified_product_link <- function(path, page_file) {
 
 report_shareable_manifest_name <- "shareable_report_manifest.tsv"
 
-report_shareable_state <- function(path) {
+# Report paths relative to the run, including for entries no longer on disk.
+report_shareable_type_error <- function(code, relative, expected, actual) {
+  stop("LISA-REPORT-SHARE-", code, " ", relative, ": type ",
+    expected, " -> ", actual, ".", call. = FALSE)
+}
+
+report_shareable_state <- function(path, relative = ".") {
   state <- tryCatch(
     fs::file_info(path, follow = FALSE),
     error = function(error) {
@@ -656,10 +662,7 @@ report_shareable_state <- function(path) {
          call. = FALSE)
   }
   if (!is.na(type) && !type %in% c("file", "directory")) {
-    stop(
-      "LISA-REPORT-SHARE-011 shareable components must be regular files or directories.",
-      call. = FALSE
-    )
+    report_shareable_type_error("011", relative, "file or directory", type)
   }
   list(type = if (is.na(type)) "missing" else type, info = state)
 }
@@ -707,77 +710,103 @@ report_shareable_lexical_parts <- function(path, project_dir) {
 report_assert_shareable_file <- function(path, project_dir) {
   root_state <- report_shareable_state(project_dir)
   if (!identical(root_state$type, "directory")) {
-    stop("LISA-REPORT-SHARE-011 shareable root is not a directory.",
-         call. = FALSE)
+    report_shareable_type_error("011", ".", "directory", root_state$type)
   }
   parts <- report_shareable_lexical_parts(path, project_dir)
   current <- project_dir
   final_state <- NULL
   for (index in seq_along(parts)) {
     current <- file.path(current, parts[[index]])
-    state <- report_shareable_state(current)
+    relative <- paste(parts[seq_len(index)], collapse = "/")
+    state <- report_shareable_state(current, relative)
     expected <- if (identical(index, length(parts))) "file" else "directory"
     if (!identical(state$type, expected)) {
-      stop(
-        "LISA-REPORT-SHARE-011 shareable path changed or has the wrong type: ",
-        current, call. = FALSE
-      )
+      report_shareable_type_error("011", relative, expected, state$type)
     }
     final_state <- state$info
   }
   final_state
 }
 
-report_shareable_file_receipt <- function(path, project_dir) {
-  before <- report_assert_shareable_file(path, project_dir)
-  digest <- lisaR:::lisa_sha256_file(path)
-  after <- report_assert_shareable_file(path, project_dir)
-  stable_fields <- intersect(
-    c("size", "modification_time", "change_time", "device_id", "inode"),
-    intersect(names(before), names(after))
-  )
-  stable <- vapply(stable_fields, function(field) {
-    identical(as.character(before[[field]][[1L]]),
-              as.character(after[[field]][[1L]]))
-  }, logical(1))
-  if (length(stable) && !all(stable)) {
-    stop("LISA-REPORT-SHARE-012 shareable file changed while it was hashed.",
-         call. = FALSE)
+# Metadata-only changes (e.g. NTFS ChangeTime) are not content changes.
+# File IDs are optional: several filesystems report zero or no ID.
+report_shareable_receipt_changes <- function(before, after) {
+  fields <- c("size", "modification_time", intersect(c("device_id", "inode"),
+    intersect(names(before), names(after))))
+  changes <- character()
+  for (field in fields) {
+    a <- as.numeric(before[[field]])
+    b <- as.numeric(after[[field]])
+    if (field %in% c("device_id", "inode") &&
+        (!is.finite(a) || !is.finite(b) || a == 0 || b == 0)) next
+    if (!identical(a, b)) changes <- c(changes, paste(field,
+      paste(format(a, digits = 17), collapse = ", "), "->",
+      paste(format(b, digits = 17), collapse = ", ")))
   }
-  list(bytes = as.character(as.numeric(after$size[[1L]])), sha256 = digest)
+  changes
 }
 
-report_shareable_tree_files <- function(path) {
-  state <- report_shareable_state(path)
+report_shareable_file_receipt <- function(path, project_dir,
+    inspect = report_assert_shareable_file, hash = lisaR:::lisa_sha256_file,
+    retry_pause = 0.05) {
+  relative <- paste(report_shareable_lexical_parts(path, project_dir), collapse = "/")
+  previous <- NULL
+  details <- character()
+  for (attempt in seq_len(3L)) {
+    if (attempt > 1L && retry_pause > 0) Sys.sleep(retry_pause)
+    before <- inspect(path, project_dir)
+    digest <- hash(path)
+    after <- inspect(path, project_dir)
+    changes <- report_shareable_receipt_changes(before, after)
+    current <- list(bytes = as.character(as.numeric(after$size[[1L]])), sha256 = digest)
+    if (!length(changes)) {
+      if (attempt == 1L) return(current)
+      if (!is.null(previous)) {
+        between <- report_shareable_receipt_changes(previous$state, after)
+        if (!length(between) && identical(previous$receipt, current)) return(current)
+        if (!identical(previous$receipt$sha256, current$sha256)) {
+          between <- c(between, paste("sha256", previous$receipt$sha256, "->", current$sha256))
+        }
+        details <- c(details, between)
+      }
+      previous <- list(state = after, receipt = current)
+    } else {
+      details <- c(details, changes)
+      previous <- NULL
+      if (any(grepl("^(device_id|inode) ", changes))) break
+    }
+  }
+  stop("LISA-REPORT-SHARE-012 shareable file changed while it was hashed: ",
+    relative, ": ", paste(unique(details), collapse = "; "), ".", call. = FALSE)
+}
+
+report_shareable_tree_files <- function(path, relative) {
+  state <- report_shareable_state(path, relative)
   if (identical(state$type, "missing")) return(character())
   if (!identical(state$type, "directory")) {
-    stop("LISA-REPORT-SHARE-011 shareable subtree is not a directory.",
-         call. = FALSE)
+    report_shareable_type_error("011", relative, "directory", state$type)
   }
   entries <- list.files(
     path, recursive = FALSE, full.names = TRUE, all.files = TRUE, no.. = TRUE
   )
-  if (!identical(report_shareable_state(path)$type, "directory")) {
-    stop("LISA-REPORT-SHARE-012 shareable subtree changed during discovery.",
-         call. = FALSE)
+  after <- report_shareable_state(path, relative)
+  if (!identical(after$type, "directory")) {
+    report_shareable_type_error("012", relative, "directory", after$type)
   }
   files <- character()
   for (entry in entries) {
-    entry_state <- report_shareable_state(entry)
+    part <- paste(relative, basename(entry), sep = "/")
+    entry_state <- report_shareable_state(entry, part)
     if (identical(entry_state$type, "directory")) {
-      files <- c(files, report_shareable_tree_files(entry))
+      files <- c(files, report_shareable_tree_files(entry, part))
     } else if (identical(entry_state$type, "file")) {
-      if (!identical(report_shareable_state(entry)$type, "file")) {
-        stop("LISA-REPORT-SHARE-012 shareable file changed during discovery.",
-             call. = FALSE)
+      after <- report_shareable_state(entry, part)
+      if (!identical(after$type, "file")) {
+        report_shareable_type_error("012", part, "file", after$type)
       }
       files <- c(files, entry)
-    } else if (identical(entry_state$type, "missing")) {
-      stop("LISA-REPORT-SHARE-012 shareable entry disappeared during discovery.",
-           call. = FALSE)
     } else {
-      stop("LISA-REPORT-SHARE-011 invalid shareable component type.",
-           call. = FALSE)
+      report_shareable_type_error("012", part, "file or directory", entry_state$type)
     }
   }
   files
@@ -889,42 +918,45 @@ report_category_product_files <- function(project_dir) {
 }
 
 report_shareable_files <- function(project_dir, include_manifest = TRUE) {
-  if (!identical(report_shareable_state(project_dir)$type, "directory")) {
-    stop("LISA-REPORT-SHARE-011 shareable root is not a directory.",
-         call. = FALSE)
+  root_state <- report_shareable_state(project_dir)
+  if (!identical(root_state$type, "directory")) {
+    report_shareable_type_error("011", ".", "directory", root_state$type)
   }
   project_dir <- normalizePath(project_dir, winslash = "/", mustWork = TRUE)
   files <- character()
   root_index <- file.path(project_dir, "report_index.html")
-  root_index_state <- report_shareable_state(root_index)
+  root_index_state <- report_shareable_state(root_index, "report_index.html")
   if (identical(root_index_state$type, "file")) {
     files <- c(files, root_index)
   } else if (!identical(root_index_state$type, "missing")) {
-    stop("LISA-REPORT-SHARE-011 report_index.html is not a regular file.",
-         call. = FALSE)
+    report_shareable_type_error("011", "report_index.html", "file", root_index_state$type)
   }
   for (directory in c(
     "report_pages", "report_assets", "report_media", "report_files",
     "report_figure_data"
   )) {
     path <- file.path(project_dir, directory)
-    path_state <- report_shareable_state(path)
+    path_state <- report_shareable_state(path, directory)
     if (identical(path_state$type, "directory")) {
-      files <- c(files, report_shareable_tree_files(path))
+      files <- c(files, report_shareable_tree_files(path, directory))
     } else if (!identical(path_state$type, "missing")) {
-      stop("LISA-REPORT-SHARE-011 shareable subtree has the wrong type: ",
-           path, call. = FALSE)
+      report_shareable_type_error("011", directory, "directory", path_state$type)
     }
   }
-  files <- c(files, report_category_product_files(project_dir))
+  contacts <- lisaR:::lisa_gene_contacts_catalog(project_dir)
+  saved <- contacts$path[file.exists(file.path(project_dir, contacts$path, "index.html"))]
+  contact_files <- unlist(lapply(saved, function(path) {
+    root <- file.path(project_dir, path)
+    file.path(root, lisaR:::lisa_gene_contacts_required_files(root))
+  }), use.names = FALSE)
+  files <- c(files, report_category_product_files(project_dir), contact_files)
   if (include_manifest) {
     manifest <- file.path(project_dir, report_shareable_manifest_name)
-    manifest_state <- report_shareable_state(manifest)
+    manifest_state <- report_shareable_state(manifest, report_shareable_manifest_name)
     if (identical(manifest_state$type, "file")) {
       files <- c(files, manifest)
     } else if (!identical(manifest_state$type, "missing")) {
-      stop("LISA-REPORT-SHARE-011 manifest is not a regular file.",
-           call. = FALSE)
+      report_shareable_type_error("011", report_shareable_manifest_name, "file", manifest_state$type)
     }
   }
   files <- unique(files)
@@ -969,16 +1001,16 @@ write_shareable_report_manifest <- function(project_dir) {
   report_assert_shareable_not_link(project_dir)
   project_dir <- normalizePath(project_dir, winslash = "/", mustWork = TRUE)
   manifest_path <- file.path(project_dir, report_shareable_manifest_name)
-  manifest_state <- report_shareable_state(manifest_path)
+  manifest_state <- report_shareable_state(manifest_path, report_shareable_manifest_name)
   if (!manifest_state$type %in% c("missing", "file")) {
-    stop("LISA-REPORT-SHARE-011 manifest destination has the wrong type.",
-         call. = FALSE)
+    report_shareable_type_error("011", report_shareable_manifest_name, "file or missing", manifest_state$type)
   }
   files <- report_shareable_files(project_dir, include_manifest = FALSE)
   relative <- vapply(
     files, report_relative_path, character(1), from_dir = project_dir,
     USE.NAMES = FALSE
   )
+  lisaR:::lisa_assert_report_paths(relative)
   receipts <- lapply(
     files, report_shareable_file_receipt, project_dir = project_dir
   )
@@ -1013,7 +1045,7 @@ write_shareable_report_manifest <- function(project_dir) {
 
 read_shareable_report_manifest <- function(project_dir) {
   path <- file.path(project_dir, report_shareable_manifest_name)
-  state <- report_shareable_state(path)
+  state <- report_shareable_state(path, report_shareable_manifest_name)
   if (identical(state$type, "missing") ||
       (identical(state$type, "file") &&
        identical(as.numeric(state$info$size[[1L]]), 0))) {
@@ -1021,8 +1053,7 @@ read_shareable_report_manifest <- function(project_dir) {
          call. = FALSE)
   }
   if (!identical(state$type, "file")) {
-    stop("LISA-REPORT-SHARE-011 manifest is not a regular file.",
-         call. = FALSE)
+    report_shareable_type_error("011", report_shareable_manifest_name, "file", state$type)
   }
   report_assert_shareable_file(path, project_dir)
   manifest <- utils::read.delim(
@@ -1095,7 +1126,8 @@ report_validate_shareable_links <- function(project_dir, manifest) {
     links <- links[nzchar(links)]
     for (link in links) {
       target <- file.path(dirname(html_path), utils::URLdecode(link))
-      target_state <- report_shareable_state(target)
+      target_relative <- paste(report_shareable_lexical_parts(target, project_dir), collapse = "/")
+      target_state <- report_shareable_state(target, target_relative)
       if (!identical(target_state$type, "file")) {
         stop(
           "LISA-REPORT-SHARE-004 portable HTML link is missing: ", link,
@@ -1259,7 +1291,7 @@ pretty_label <- function(path) {
   label <- gsub("_category_gene_card$", "", label)
   label <- gsub("_category_volcano_overlay$", "", label)
   label <- gsub("_macrogroup_heatmap$", "", label)
-  label <- gsub("_contrast_category_card$", "", label)
+  label <- gsub("(_contrast_category_card|_card)$", "", label)
   label <- gsub("_contrast_macrogroup_heatmap$", "", label)
   label <- gsub("_contrast_painted$", "", label)
   label <- gsub("_paired_gene_heatmap$", " paired gene heatmap", label)
@@ -1362,11 +1394,25 @@ nav_anchor_for_de <- function(project_dir, analysis_id, layer = "single_de") {
   slug(paste(short_title(analysis_id), collection, suffix, sep = " - "))
 }
 
+report_contrast_gene_dir <- function(project_dir, owner, index = NULL, collection = NULL) {
+  if (is.null(index)) index <- read_tsv(file.path(project_dir, "config", "contrast_index.tsv"))
+  if (all(c("contrast_id", "output_id") %in% names(index))) {
+    row <- index[paste(index$contrast_id, index$output_id, sep = "_") == owner, , drop = FALSE]
+    if (nrow(row) == 1L) {
+      layout <- lisaR:::lisa_contrast_gene_layout(row, collection, project_dir)
+      return(file.path(project_dir, layout$relative))
+    }
+  }
+  # Older reports can lack a contrast index.
+  root <- file.path(project_dir, "outputs/gene_level/category_contrasts", owner)
+  if (is.null(collection)) root else file.path(root, paste0("collection_", collection))
+}
+
 nav_anchor_for_contrast <- function(project_dir, contrast_id, layer = "category",
                                     contrast_index = NULL) {
   lisa_dir <- file.path(project_dir, "outputs", "lisa", "contrast", contrast_id)
   if (!dir.exists(lisa_dir)) lisa_dir <- file.path(project_dir, "outputs", "category_contrasts", contrast_id)
-  gene_dir <- file.path(project_dir, "outputs", "gene_level", "category_contrasts", contrast_id)
+  gene_dir <- report_contrast_gene_dir(project_dir, contrast_id, contrast_index)
   collection <- if (layer == "category") first_collection(lisa_dir) else first_collection(gene_dir)
   if (!nzchar(collection)) collection <- "GOBP-C2"
   suffix <- switch(layer,
@@ -1384,6 +1430,23 @@ nav_anchor_for_contrast <- function(project_dir, contrast_id, layer = "category"
 collection_order <- c("GOBP-C2", "GOMF", "GOCC", "PATHWAYS", "HALLMARKS")
 single_layer_names <- c("LISA categories", "Category evidence", "GeneCards", "Volcano overlays", "Recurrent genes", "Heatmaps", "KEGG maps / painted pathways")
 contrast_layer_names <- c("LISA category shifts", "Contrast evidence", "Contrast GeneCards", "Gene-category network", "Paired gene heatmaps", "KEGG maps / painted pathways")
+
+# Native paired-product receipts distinguish empty biology from missing figures.
+report_paired_gene_empty_state <- function(directory, output_id, collection, full_scope) {
+  if (!full_scope) return("not_requested")
+  prefix <- if (identical(basename(dirname(dirname(directory))), "contrasts")) "genes" else
+    paste(output_id, collection, "contrast_gene_level", sep = "_")
+  path <- file.path(directory, paste0(prefix, "_paired_gene_products_empty.tsv"))
+  if (!file.exists(path)) return("missing")
+  receipt <- read_tsv(path)
+  fields <- c("status", "n_paired_gene_category_rows", "n_categories")
+  if (nrow(receipt) != 1L || !all(fields %in% names(receipt)) ||
+      !identical(receipt$status, "biologically_empty")) return("missing")
+  counts <- suppressWarnings(as.numeric(unlist(receipt[fields[-1L]], use.names = FALSE)))
+  if (anyNA(counts) || any(!is.finite(counts)) || any(counts < 0) ||
+      any(counts != floor(counts)) || !any(counts == 0)) return("missing")
+  "completed_empty"
+}
 
 order_collection_dirs <- function(dirs) {
   if (length(dirs) == 0) return(dirs)
@@ -1552,7 +1615,7 @@ write_assets <- function(project_dir) {
     "function copyTable(id){const t=document.getElementById(id);if(!t)return;let rows=[...t.querySelectorAll('tr')].map(r=>[...r.children].map(c=>c.innerText).join('\\t')).join('\\n');navigator.clipboard.writeText(rows)}",
     "function filterTable(input,id){const q=input.value.toLowerCase();document.querySelectorAll('#'+id+' tbody tr').forEach(r=>{r.style.display=r.innerText.toLowerCase().includes(q)?'':'none'})}",
     "document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFigure()});",
-    "document.querySelectorAll('[data-nes-variants]').forEach(viewer=>{const view=viewer.querySelector('[data-nes-select]'),subset=viewer.querySelector('[data-nes-subset]'),panels=[...viewer.querySelectorAll('[data-nes-panel]')];function update(save){const set=subset?subset.value:panels[0].dataset.nesPlotSet;[...view.options].forEach(o=>{o.disabled=!panels.some(p=>p.dataset.nesPanel===o.value&&p.dataset.nesPlotSet===set)});if(view.selectedOptions[0]?.disabled)view.value=[...view.options].find(o=>!o.disabled)?.value||'';panels.forEach(p=>{p.hidden=p.dataset.nesPanel!==view.value||p.dataset.nesPlotSet!==set});const description=viewer.querySelector('.nes-view-description');if(description)description.textContent=view.value==='hommel_support'?'Stars show adjusted category P from robust Hommel multiple-testing correction; minimum support d/N is in Category evidence. Mean NES is descriptive.':'Mean NES is retained in every view. Percentages use significant member sets; P25-P75 describes dispersion, not a confidence interval.';if(save){const u=new URL(location.href);u.searchParams.set('nes_view',view.value);u.searchParams.set('nes_set',set);history.replaceState(history.state,'',u.href);document.dispatchEvent(new CustomEvent('lisa:nes-view',{detail:{view:view.value,subset:set}}))}}function select(next){if(subset&&[...subset.options].some(o=>o.value===next.subset))subset.value=next.subset;if([...view.options].some(o=>o.value===next.view))view.value=next.view;update(false)}function restore(){const q=new URLSearchParams(location.search);select({view:q.get('nes_view'),subset:q.get('nes_set')})}view.addEventListener('change',()=>update(true));if(subset)subset.addEventListener('change',()=>update(true));document.addEventListener('lisa:nes-view',e=>select(e.detail));window.addEventListener('popstate',restore);restore()});"
+    "document.querySelectorAll('[data-nes-variants]').forEach(viewer=>{const view=viewer.querySelector('[data-nes-select]'),subset=viewer.querySelector('[data-nes-subset]'),panels=[...viewer.querySelectorAll('[data-nes-panel]')];function update(save){const set=subset?subset.value:panels[0].dataset.nesPlotSet;[...view.options].forEach(o=>{o.disabled=!panels.some(p=>p.dataset.nesPanel===o.value&&p.dataset.nesPlotSet===set)});if(view.selectedOptions[0]?.disabled)view.value=[...view.options].find(o=>!o.disabled)?.value||'';panels.forEach(p=>{p.hidden=p.dataset.nesPanel!==view.value||p.dataset.nesPlotSet!==set});const description=viewer.querySelector('.nes-view-description');if(description)description.textContent=view.value==='hommel_support'?'Stars show adjusted category P from robust Hommel multiple-testing correction. Find minimum support d/N in Category evidence.':'Mean NES is retained in every view. Percentages use significant member sets. P25-P75 spans the middle half of those sets\\' NES values.';if(save){const u=new URL(location.href);u.searchParams.set('nes_view',view.value);u.searchParams.set('nes_set',set);history.replaceState(history.state,'',u.href);document.dispatchEvent(new CustomEvent('lisa:nes-view',{detail:{view:view.value,subset:set}}))}}function select(next){if(subset&&[...subset.options].some(o=>o.value===next.subset))subset.value=next.subset;if([...view.options].some(o=>o.value===next.view))view.value=next.view;update(false)}function restore(){const q=new URLSearchParams(location.search);select({view:q.get('nes_view'),subset:q.get('nes_set')})}view.addEventListener('change',()=>update(true));if(subset)subset.addEventListener('change',()=>update(true));document.addEventListener('lisa:nes-view',e=>select(e.detail));window.addEventListener('popstate',restore);restore()});"
   )
   writeLines(css, file.path(asset_dir, "lisa_report.css"), useBytes = TRUE)
   writeLines(js, file.path(asset_dir, "lisa_report.js"), useBytes = TRUE)
@@ -1742,7 +1805,8 @@ figure_type_for_path <- function(path) {
   if (grepl("GSEA_category_pathways", path)) return("lisa_category_gene_sets")
   if (grepl("category_volcano_overlay", b)) return("volcano_overlay")
   if (grepl("category_gene_card", b) && !grepl("contrast", b)) return("gene_card")
-  if (grepl("contrast_category_card", b)) return("contrast_gene_card")
+  if (grepl("contrast_category_card", b) ||
+      (grepl("(contrast_category_cards|contrast_gene_card)/", gsub("\\\\", "/", path)) && grepl("_card[.](png|svg|pdf)$", b))) return("contrast_gene_card")
   if (grepl("contrast_painted", b)) return("kegg_contrast")
   if (grepl("_painted[.](png|svg|pdf)$", b)) return("kegg_single")
   if (grepl("heatmap", b)) return("heatmap")
@@ -1912,6 +1976,64 @@ report_navigation_json <- function(page, contexts = list()) {
     auto_unbox = TRUE, null = "null", digits = NA)
   json <- gsub("<", "\\u003c", json, fixed = TRUE)
   paste0('<script type="application/json" id="lisa-report-navigation">', json, '</script>')
+}
+
+report_gene_contacts_summary <- function(path, page_file, evidence_index, categories) {
+  figures <- file.path(path, "figures")
+  directions <- c(Positive = "pos", Negative = "neg")
+  figure_index <- read_tsv(file.path(figures, "index.tsv"))
+  figure_source <- function(file) file.path(figures, figure_index$source[match(file, figure_index$figure)])
+  show_figure <- function(stem, label, pdf = stem) {
+    paste0('<figure><img loading="lazy" style="max-width:100%;max-height:67vh;width:auto;height:auto" src="',
+      rel_path(file.path(figures, paste0(stem, ".png")), page_file), '" alt="', esc(label),
+      '"><figcaption>', esc(label), ' · <a href="',
+      rel_path(file.path(figures, paste0(pdf, ".pdf")), page_file), '">PDF</a> · <a download href="',
+      rel_path(figure_source(paste0(stem, ".png")), page_file), '">Download data (TSV)</a></figcaption></figure>')
+  }
+  category_links <- function() {
+    if (is.null(categories) || !nrow(categories)) return("")
+    viewer <- rel_path(evidence_index, page_file)
+    link <- function(id, label, prefix) paste0('<a href="', viewer, '#', prefix,
+      utils::URLencode(id, reserved = TRUE, repeated = TRUE), '">', esc(label), '</a>')
+    groups <- unique(categories$macrogroup_id)
+    blocks <- vapply(groups, function(id) {
+      rows <- if (is.na(id)) which(is.na(categories$macrogroup_id)) else which(categories$macrogroup_id == id)
+      name <- if (is.na(id) || !nzchar(id)) "Other categories" else
+        link(id, categories$macrogroup_name[[rows[[1L]]]], "supercategory=")
+      labels <- mapply(link, categories$category_id[rows], categories$category_display_name[rows],
+        MoreArgs = list(prefix = "category-"), USE.NAMES = FALSE)
+      paste0('<li>', name, '<ul><li>', paste(labels, collapse = '</li><li>'), '</li></ul></li>')
+    }, character(1L))
+    paste0('<details><summary>Category and supercategory cards</summary><ul>',
+      paste0(blocks, collapse = ""), '</ul></details>')
+  }
+  stems <- paste0("gene_recurrence_", directions)
+  measured <- vapply(stems, function(stem) {
+    records <- read_tsv(figure_source(paste0(stem, ".png")))
+    any(is.na(records$reason) | !nzchar(records$reason))
+  }, logical(1L))
+  main <- if (!measured[[1L]] && measured[[2L]]) 2L else 1L
+  other <- 3L - main
+  recurrence <- paste("Gene recurrence map ·", names(directions), "NES")
+  viewer <- rel_path(file.path(path, "index.html"), page_file)
+  matrix <- vapply(names(directions), function(direction) {
+    stem <- paste0("category_contacts_", directions[[direction]])
+    paste0('<details><summary>', direction, ' NES</summary>',
+      show_figure(paste0(stem, "_sim"), "Similarity order", stem),
+      show_figure(paste0(stem, "_super"), "Supercategory order", stem), '</details>')
+  }, character(1L))
+  paste0('<div class="panel gene-contacts-summary"><h3>Gene contacts across categories</h3>',
+    '<p>These views compare all categories of this collection. Select a category or a gene to open its detail.</p>',
+    '<p>Genes that appear in the leading edges of many enriched gene sets, shown by category. Darker tiles mean more gene sets.</p>',
+    show_figure(stems[[main]], recurrence[[main]]),
+    '<details><summary>', names(directions)[[other]], ' NES recurrence map</summary>',
+    show_figure(stems[[other]], recurrence[[other]]), '</details>',
+    category_links(),
+    '<details><summary>Category contact matrix</summary>',
+    '<p>Genes shared between pairs of categories. Darker tiles share a larger part of their signal.</p>',
+    '<p><a href="', viewer, '?view=matrix">Open interactive matrix</a></p>',
+    paste0(matrix, collapse = ""), '</details>',
+    '<p><a class="file-link" href="', viewer, '">Find a gene</a> and see where it appears.</p></div>')
 }
 
 report_navigation_section <- function(title, label) {
@@ -2653,7 +2775,7 @@ report_full_scope_owner <- function(project_dir, owner, contrast = FALSE) {
   }
   if (contrast) {
     dir.exists(file.path(project_dir, "artifacts", "contrasts", owner)) ||
-      dir.exists(file.path(project_dir, "outputs", "gene_level", "category_contrasts", owner))
+      dir.exists(report_contrast_gene_dir(project_dir, owner))
   } else {
     dir.exists(file.path(project_dir, "artifacts", owner)) ||
       dir.exists(file.path(project_dir, "outputs", "gene_level", "single_de", owner))
@@ -2773,7 +2895,7 @@ report_refresh_category_links <- function(project_dir) {
     # all previous rows preserves the legacy assets and their identities.
     bundle <- file.path(project_dir, 'report_figure_data', 'nes_variants', family)
     if (dir.exists(bundle)) refreshed_bundle_files <- c(refreshed_bundle_files,
-      report_shareable_tree_files(bundle))
+      report_shareable_tree_files(bundle, file.path("report_figure_data", "nes_variants", family, fsep = "/")))
   }
   # Update the page, region tables and exact refreshed bundles. Retain every
   # other row/hash, with no recompression or unrelated tree traversal.
@@ -2897,7 +3019,7 @@ report_nes_variants_section <- function(collection_dir, page_file, title, eviden
     '</select></label>',
     if (length(plot_sets) > 1L) paste0('<label for="', dom_id, '-subset">Categories <select id="', dom_id, '-subset" data-nes-subset>',
       paste(vapply(plot_sets, function(v) paste0('<option value="', v, '">', subset_labels[[v]], '</option>'), character(1L)), collapse = ""), '</select></label>') else "",
-    '</div><p class="muted nes-view-description" aria-live="polite">', if (nzchar(hommel_panel)) 'Stars show adjusted category P from robust Hommel multiple-testing correction; minimum support d/N is in Category evidence. Mean NES is descriptive.' else 'Mean NES is retained in every view. Percentages use significant member sets; P25-P75 describes dispersion, not a confidence interval.', '</p>',
+    '</div><p class="muted nes-view-description" aria-live="polite">', if (nzchar(hommel_panel)) 'Stars show adjusted category P from robust Hommel multiple-testing correction. Find minimum support d/N in Category evidence.' else 'Mean NES is retained in every view. Percentages use significant member sets. P25-P75 spans the middle half of those sets\' NES values.', '</p>',
     hommel_panel, paste(panels, collapse = ""), '</div>')
 }
 
@@ -2940,29 +3062,37 @@ report_support_lollipops <- function(collection_dir, page_file) {
   formats <- report_image_formats()
   if (!length(formats)) return("")
   sources <- list.files(file.path(collection_dir, "plots"), pattern = "_GSEA_lollipop(_direction_stats)?_support_source[.]tsv$")
-  if (!length(sources)) return('<p class="support-lollipop-unavailable muted">Support lollipop unavailable: this run has no complete historical lollipop source. The complete support table and member-set NES figure remain available.</p>')
-  card <- function(suffix, css, title, expanded = FALSE) {
+  unavailable <- '<p class="support-lollipop-unavailable muted">Support lollipop unavailable: this run has no complete lollipop source for minimum support. See the complete category results for support.</p>'
+  card <- function(suffix, css, title, required_with_source = TRUE) {
     paths <- list.files(file.path(collection_dir, "plots"),
       pattern = paste0(suffix, "[.](png|svg|pdf)$"), full.names = TRUE)
     paths <- paths[tools::file_ext(paths) %in% formats]
     if (!length(paths)) {
       source <- list.files(file.path(collection_dir, "plots"), pattern = paste0(suffix, "_source[.]tsv$"))
-      if (length(source)) stop("Required support lollipop is missing: ", suffix, call. = FALSE)
+      if (required_with_source && length(source)) stop("Required support lollipop is missing: ", suffix, call. = FALSE)
       return("")
     }
     path <- paths[order(match(tools::file_ext(paths), c("png", "svg", "pdf")))][[1L]]
-    paste0('<details class="', css, '"', if (expanded) ' open' else '', '><summary>',
+    paste0('<details class="', css, '"><summary>',
       esc(title), '</summary>', figure_card(path, page_file, title), '</details>')
   }
-  paste0('<details class="support-historical-lollipops"><summary>Historical lollipops (unchanged)</summary>',
-    '<p>These earlier views remain available. Their NES points and sizes describe individually significant gene sets. ',
-    'The S1 to S5 support column uses all evaluated sets, including those that do not pass the individual cutoff. ',
-    'In the direction view, percentages describe the individually significant sets, not all evaluated sets.</p>',
-    card("_GSEA_lollipop_support", "support-lollipop", "Historical lollipop with minimum support"),
-    card("_GSEA_lollipop_direction_stats_support", "support-direction-lollipop", "Lollipop with minimum support and observed direction"),
-    card("_GSEA_lollipop", "historical-lollipop", "Historical mean NES lollipop"),
-    card("_GSEA_lollipop_direction_stats", "historical-direction-lollipop", "Historical lollipop with direction statistics"),
-    '</details>')
+  member <- card("_LISA_category_inference", "member-set-lollipop", "Gene-set NES by category",
+    required_with_source = FALSE)
+  if (!length(sources) && !nzchar(member)) return(unavailable)
+  mean_nes <- if (length(sources)) paste0(
+      '<p>Mean NES summarises the individually significant sets in each category. ',
+      'Direction views show the percentage of those sets with the same NES sign as the mean. ',
+      'Minimum support shows how many of the evaluated sets are supported as enriched, with 95% simultaneous confidence.</p>',
+      card("_GSEA_lollipop", "historical-lollipop", "Mean NES"),
+      card("_GSEA_lollipop_direction_stats", "historical-direction-lollipop", "Mean NES with direction"),
+      card("_GSEA_lollipop_support", "support-lollipop", "Mean NES with minimum support"),
+      card("_GSEA_lollipop_direction_stats_support", "support-direction-lollipop",
+        "Mean NES with minimum support and direction")
+    ) else unavailable
+  paste0('<details class="support-historical-lollipops"><summary>Lollipop graphs</summary>',
+    if (nzchar(member)) paste0('<p>Gene-set NES by category shows category significance as stars on the left. ',
+      'On the right, each dot is one evaluable gene set: red for positive NES, blue for negative NES.</p>'),
+    member, mean_nes, '</details>')
 }
 
 # A single reading surface replaces the historical lollipop/dumbbell gallery
@@ -2985,7 +3115,7 @@ report_category_inference_downloads <- function(collection_dir, page_file) {
     if (any(!file.exists(paste0(stem, ".", formats))))
       stop("Requested category-inference figure format is missing.", call. = FALSE)
     contract <- figure_source_contract(image, page_file)
-    paste0('<span data-figure-kind="member-set-nes-distribution">Member-set NES distribution (not the LISA category plot):</span>',
+    paste0('<span data-figure-kind="member-set-nes-distribution">Member-set NES graph:</span>',
       paste(vapply(formats, function(format) paste0('<a class="file-link" download href="',
         esc(short_media_copy(paste0(stem, ".", format), page_file)), '">', toupper(format), '</a>'), character(1L)), collapse = ""),
       if (nzchar(contract$source_tsv)) paste0('<a class="file-link" download href="', esc(contract$source_tsv), '">Figure data</a>') else "",
@@ -2998,7 +3128,7 @@ report_category_inference_downloads <- function(collection_dir, page_file) {
 }
 
 report_lisa_categories_section <- function(title, collection_dir, files, page_file,
-    status_html = "", note = "", evidence_index = NULL) {
+    status_html = "", note = "", evidence_index = NULL, contacts_summary = "") {
   has_inference <- !identical(basename(collection_dir), "collection_HALLMARKS") &&
     length(list.files(file.path(collection_dir, "lisa_tables"), pattern = "_LISA_category_inference[.]tsv$")) > 0L
   historical <- if (has_inference) report_support_lollipops(collection_dir, page_file) else ""
@@ -3007,7 +3137,7 @@ report_lisa_categories_section <- function(title, collection_dir, files, page_fi
   variants <- report_nes_variants_section(collection_dir, page_file, title, evidence_index)
   if (!nzchar(variants)) return(paste0(layer_section(title, files, page_file, note, status_html,
     empty_state = if (!any(vapply(c("png", "svg", "pdf"), report_requested, logical(1L), default = TRUE)))
-      "not_requested" else "missing"), historical, downloads))
+      "not_requested" else "missing"), historical, downloads, contacts_summary))
   complementary <- files[grepl("pathway_dotplot", basename(files), ignore.case = TRUE)]
   ora <- files[grepl("ORA", basename(files), fixed = TRUE)]
   gallery <- function(paths, label, description) {
@@ -3017,12 +3147,12 @@ report_lisa_categories_section <- function(title, collection_dir, files, page_fi
       paste(vapply(paths, figure_card, character(1L), page_file = page_file), collapse = ""), '</div></details>')
   }
   paste0('<section id="', esc(slug(title)), '" class="panel lisa-categories-section"><div class="section-head">',
-    '<div><h2>LISA categories</h2><p class="muted">Switch views without changing the category order or scale. ',
+    '<div><h2>LISA categories</h2><p class="muted">The category order and scale stay the same across views. ',
     'Supercategory bands group the categories in the figures and downloads.</p></div>', status_html, '</div>',
     variants,
-    gallery(complementary, "Gene-set overview", "A complementary view of individual gene sets, rather than category averages."),
-    gallery(ora, "Over-representation analysis (ORA)", "Optional ORA figures; separate from the GSEA category summaries."),
-    historical, downloads, '</section>')
+    gallery(complementary, "Gene-set overview", "This view shows individual gene sets."),
+    gallery(ora, "Over-representation analysis (ORA)", "These figures show over-representation among the selected genes, separately from the GSEA summaries."),
+    historical, downloads, contacts_summary, '</section>')
 }
 
 completed_like_statuses <- c("completed", "skipped_existing", "done", "success", "ok")
@@ -3110,10 +3240,10 @@ is_report_excluded_path <- function(path) {
 }
 
 has_kegg_report_outputs <- function(project_dir) {
-  length(pngs(
-    file.path(project_dir, "outputs", "gene_level", "category_contrasts"),
-    "contrast_painted\\.png$"
-  )) > 0
+  any(vapply(c("contrasts", "category_contrasts"), function(tree) {
+    length(pngs(file.path(project_dir, "outputs", "gene_level", tree),
+      "contrast_painted\\.png$")) > 0L
+  }, logical(1)))
 }
 
 kegg_report_state <- function(project_dir, kind, owner_id, collection, painter_dir, files) {
@@ -3561,6 +3691,7 @@ main <- function() {
     '<p>Search a symbol or identifier to inspect DE measurements and every significant member gene set. Full set membership and leading-edge membership are reported separately, for individual analyses.</p>',
     '<a class="file-link" href="', esc(rel_path(gene_evidence_index, root_index)), '">Open gene evidence search</a></section>')
   single_file <- file.path(pages_dir, "single_de.html")
+  contacts_catalog <- lisaR:::lisa_gene_contacts_catalog(project_dir)
   single_blocks <- character()
   single_toc <- list()
   single_navigation <- list()
@@ -3590,7 +3721,7 @@ main <- function() {
       lisa_imgs <- lisa_imgs[grepl("GSEA|ORA|lollipop|barplot", lisa_imgs) &
         !grepl("GSEA_category_pathways|/category_nes/", lisa_imgs)]
       layers <- list(
-        "LISA categories" = list(path = collection_dir, files = lisa_imgs, note = "LISA category summaries: mean-NES and direction/support lollipops, plus the gene-set overview. ORA figures appear only when explicitly requested."),
+        "LISA categories" = list(path = collection_dir, files = lisa_imgs, note = "LISA category summaries: mean-NES and direction/support lollipops, plus the gene-set overview."),
         "GeneCards" = list(path = file.path(gene_collection_dir, "category_gene_cards"), files = pngs(file.path(gene_collection_dir, "category_gene_cards"), "\\.png$"), note = "Category GeneCards: top supporting genes, log2FC, DE FDR, GSEA/ORA evidence and recurrence per LISA category.", empty_state = if (!analysis_full_scope) "not_requested" else "missing"),
         "Volcano overlays" = list(path = file.path(gene_collection_dir, "category_volcano_overlays"), files = pngs(file.path(gene_collection_dir, "category_volcano_overlays"), "\\.png$"), note = "Category-specific volcano overlays: DE landscape with LISA-supporting genes highlighted and labelled.", empty_state = if (!analysis_full_scope) "not_requested" else "missing"),
         "Recurrent genes" = list(path = file.path(gene_collection_dir, "recurrent_gene_screen"), files = pngs(file.path(gene_collection_dir, "recurrent_gene_screen"), "\\.png$"), note = if (identical(collection, "HALLMARKS")) "Not applicable to HALLMARKS: recurrence across semantic LISA categories is undefined for a direct Hallmark gene-set collection." else "Recurrent gene analysis: genes repeatedly supporting semantic categories within this analysis and collection.", empty_state = if (!analysis_full_scope) "not_requested" else if (identical(collection, "HALLMARKS")) "inapplicable" else "missing"),
@@ -3647,6 +3778,12 @@ main <- function() {
       # Category evidence follows category figures as one continuous journey.
       evidence_index <- file.path(project_dir, "report_pages", "evidence", analysis, collection, "index.html")
       navigation_dir <- file.path(project_dir, "report_pages", "category_navigation", analysis, collection)
+      contact_unit <- contacts_catalog[contacts_catalog$analysis_id == analysis &
+        contacts_catalog$collection == collection, , drop = FALSE]
+      contact_path <- if (nrow(contact_unit)) file.path(project_dir, contact_unit$path) else ""
+      has_contacts <- nzchar(contact_path) && file.exists(file.path(contact_path, "index.html"))
+      contact_categories <- if (has_contacts && lisaR:::lisa_gene_contacts_attach_cards(contact_path, evidence_index))
+        read_tsv(file.path(dirname(evidence_index), "tables", "categories.tsv"))
       nav_meta_path <- file.path(navigation_dir,"metadata.json")
       if (file.exists(nav_meta_path)) {
         nm <- jsonlite::read_json(nav_meta_path,simplifyVector=TRUE)
@@ -3658,7 +3795,8 @@ main <- function() {
         lisaR:::render_lisa_category_navigation(one_nav,navigation_dir,
           download_policy = list(svg = report_requested("svg", TRUE),
             source_data = report_requested("source_data", TRUE),
-            recipes = report_requested("recipes", TRUE)))
+            recipes = report_requested("recipes", TRUE)),
+          supercategory_cards = unique(stats::na.omit(contact_categories$macrogroup_id)))
       }
       product_attachment <- if (analysis_full_scope) {
         # An explicitly selected saved-result report must account for its
@@ -3738,8 +3876,11 @@ main <- function() {
         single_toc[[length(single_toc) + 1]] <- c(id = slug(title), label = title)
         navigation_sections[[length(navigation_sections) + 1L]] <- report_navigation_section(title, layer_name)
         if (identical(layer_name, "LISA categories")) {
+          summary <- if (has_contacts) report_gene_contacts_summary(contact_path, single_file,
+            evidence_index, contact_categories) else ""
           block_sections <- c(block_sections, report_lisa_categories_section(title, collection_dir,
-            spec$files, single_file, runtime_notice(runtime_df, spec$path), spec$note, evidence_index))
+            spec$files, single_file, runtime_notice(runtime_df, spec$path), spec$note, evidence_index,
+            contacts_summary = summary))
         } else if (identical(layer_name, "KEGG maps / painted pathways") && standard_report && !kegg_maps_requested) {
           block_sections <- c(block_sections, layer_section(title, character(), single_file,
             spec$note, runtime_notice(runtime_df, spec$path), "", empty_state = "not_requested"))
@@ -3783,7 +3924,6 @@ main <- function() {
   contrast_navigation <- list()
   contrast_dirs <- list.dirs(file.path(project_dir, "outputs", "lisa", "contrast"), recursive = FALSE, full.names = TRUE)
   if (length(contrast_dirs) == 0) contrast_dirs <- list.dirs(file.path(project_dir, "outputs", "category_contrasts"), recursive = FALSE, full.names = TRUE)
-  cg_root <- file.path(project_dir, "outputs", "gene_level", "category_contrasts")
   contrast_ids <- basename(contrast_dirs)
   for (contrast_name in contrast_ids) {
     output_id <- contrast_output_id(contrast_index, contrast_name)
@@ -3809,13 +3949,13 @@ main <- function() {
     navigation_collections <- list()
     for (collection_dir in contrast_collection_dirs(project_dir, contrast_name)) {
       collection <- sub("^collection_", "", basename(collection_dir))
-      gene_collection_dir <- file.path(cg_root, contrast_name, paste0("collection_", collection))
+      gene_collection_dir <- report_contrast_gene_dir(project_dir, contrast_name, contrast_index, collection)
       base_title <- paste(contrast_title, collection, sep = " - ")
       layers <- list(
         "LISA category shifts" = list(path = collection_dir, files = pngs(collection_dir)[!grepl("/category_nes/", pngs(collection_dir))], note = "Dumbbell plots summarize category-level movement between the two DE analyses. Prioritize annotated all-category and opposite-direction views."),
-        "Contrast GeneCards" = list(path = file.path(gene_collection_dir, "contrast_category_cards"), files = pngs(file.path(gene_collection_dir, "contrast_category_cards"), "\\.png$"), note = "Contrast category cards: interpretable A/B category-level gene drivers.", empty_state = if (!contrast_full_scope) "not_requested" else "missing"),
-        "Gene-category network" = list(path = file.path(gene_collection_dir, "contrast_gene_category_network"), files = pngs(file.path(gene_collection_dir, "contrast_gene_category_network"), "[.]png$"), note = "Supporting genes across categories, with paired A/B effects.", empty_state = if (!contrast_full_scope) "not_requested" else "missing"),
-        "Paired gene heatmaps" = list(path = gene_collection_dir, files = pngs(gene_collection_dir, "paired_gene_heatmap\\.png$"), note = "Paired gene heatmap: direct A/B log2FC comparison for supporting genes.", empty_state = if (!contrast_full_scope) "not_requested" else "missing"),
+        "Contrast GeneCards" = list(path = file.path(gene_collection_dir, "contrast_category_cards"), files = pngs(file.path(gene_collection_dir, "contrast_category_cards"), "\\.png$"), note = "Contrast category cards: interpretable A/B category-level gene drivers.", empty_state = report_paired_gene_empty_state(gene_collection_dir, output_id, collection, contrast_full_scope)),
+        "Gene-category network" = list(path = file.path(gene_collection_dir, "contrast_gene_category_network"), files = pngs(file.path(gene_collection_dir, "contrast_gene_category_network"), "[.]png$"), note = "Supporting genes across categories, with paired A/B effects.", empty_state = report_paired_gene_empty_state(gene_collection_dir, output_id, collection, contrast_full_scope)),
+        "Paired gene heatmaps" = list(path = gene_collection_dir, files = pngs(gene_collection_dir, "paired_gene_heatmap\\.png$"), note = "Paired gene heatmap: direct A/B log2FC comparison for supporting genes.", empty_state = report_paired_gene_empty_state(gene_collection_dir, output_id, collection, contrast_full_scope)),
         "KEGG maps / painted pathways" = list(path = file.path(gene_collection_dir, "contrast_kegg_pathway_painter"), files = pngs(file.path(gene_collection_dir, "contrast_kegg_pathway_painter"), "contrast_painted\\.png$"), note = "KEGG painted pathway diagrams with source tables when generated.")
       )
       category_product_specs <- list(
@@ -3830,10 +3970,17 @@ main <- function() {
         nm <- jsonlite::read_json(nav_meta_path, simplifyVector = TRUE)
         tab <- read_tsv(file.path(navigation_dir, "tables", "contrast_navigation_source.tsv"))
         one_nav <- structure(list(metadata = nm, categories = tab), class = "lisa_contrast_navigation")
+        contact_summary <- file.path(dirname(evidence_index), "contacts.html")
+        contact_groups <- if (file.exists(contact_summary)) {
+          categories <- read_tsv(file.path(dirname(evidence_index), "tables", "categories.tsv"))
+          unique(categories$macrogroup_id[!is.na(categories$macrogroup_id) &
+            nzchar(categories$macrogroup_id)])
+        } else character()
         lisaR:::render_lisa_contrast_navigation(one_nav, navigation_dir,
           download_policy = list(svg = report_requested("svg", TRUE),
             source_data = report_requested("source_data", TRUE),
-            recipes = report_requested("recipes", TRUE)))
+            recipes = report_requested("recipes", TRUE)),
+          supercategory_cards = contact_groups)
       }
       if (file.exists(evidence_index)) {
         report_refresh_evidence_static_assets(dirname(evidence_index), "contrast-evidence")
@@ -3923,6 +4070,15 @@ main <- function() {
         if (identical(layer_name, "LISA category shifts")) {
           block_sections <- c(block_sections, report_lisa_categories_section(title, collection_dir,
             spec$files, contrasts_file, runtime_notice(runtime_df, spec$path), spec$note, evidence_index))
+          contact_summary <- file.path(dirname(evidence_index), "contacts.html")
+          if (file.exists(contact_summary)) {
+            href <- esc(report_relative_path(contact_summary, dirname(contrasts_file)))
+            block_sections <- c(block_sections, paste0(
+              '<section class="panel"><h2>Gene contacts across categories, A and B</h2>',
+              '<p><a href="', href, '">Open the split matrix, paired recurrence map and gene table</a></p>',
+              '<iframe title="Gene contacts across categories, A and B" loading="lazy" src="', href,
+              '?embedded=1" style="width:100%;height:70vh;border:1px solid #d8e4ec"></iframe></section>'))
+          }
         } else if (identical(layer_name, "KEGG maps / painted pathways") && standard_report && !kegg_maps_requested) {
           block_sections <- c(block_sections, layer_section(title, character(), contrasts_file,
             spec$note, runtime_notice(runtime_df, spec$path), "", empty_state = "not_requested"))
@@ -3983,7 +4139,8 @@ main <- function() {
   )
   tsvs <- tsvs[
     !is_report_excluded_path(tsvs) &
-      basename(tsvs) != report_shareable_manifest_name
+      basename(tsvs) != report_shareable_manifest_name &
+      !grepl("/gene_contacts/", tsvs, fixed = TRUE)
   ]
   if (!report_requested("source_data", TRUE)) {
     # Keep analytical tables, inputs and QC downloadable. Figure sidecars are

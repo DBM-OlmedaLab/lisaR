@@ -14,7 +14,7 @@ lisa_pipeline_plan <- function(
   run_hallmarks = TRUE,
   run_ora = FALSE,
   run_kegg = NULL,
-  category_evidence = TRUE
+  category_evidence = TRUE, gene_contacts = FALSE
 ) {
   if (!is.null(run_kegg)) {
     warning("run_kegg is deprecated; migrate to run_kegg_maps. It is not interpreted automatically.", call. = FALSE)
@@ -61,6 +61,8 @@ lisa_pipeline_plan <- function(
     add_stage("single_de_category_navigation", full_collections, n_contrasts = 0L)
     add_stage("single_de_gene_evidence", full_collections, n_contrasts = 0L)
   }
+  if (isTRUE(gene_contacts))
+    add_stage("single_de_gene_contacts", setdiff(registry$analysis_collection, "HALLMARKS"), n_contrasts = 0L)
   if (nrow(contrast_index) > 0 && isTRUE(has_contrast_collections)) {
     add_stage("category_contrasts", contrast_collections)
     if (isTRUE(category_evidence)) add_stage("contrast_category_evidence", setdiff(contrast_collections, "HALLMARKS"), n_analyses = 0L)
@@ -155,7 +157,7 @@ lisa_expected_artifacts <- function(
   plot_formats = "png", export_formats = "tsv", source_data = TRUE,
   recipes = FALSE, requested_report_mode = "standard", category_evidence = FALSE,
   category_nes_variants = c("clean", "percentages", "direction", "dispersion"),
-  integrated_full = FALSE
+  integrated_full = FALSE, gene_contacts = FALSE, dictionary_tier = "core"
 ) {
   requested_report_mode <- match.arg(
     requested_report_mode, c("standard", "full")
@@ -256,6 +258,14 @@ lisa_expected_artifacts <- function(
         witnesses = paste0("file:", file.path(collection_dir, "lisa_tables",
           paste0(analysis_file_id, "_LISA_category_inference.tsv"))),
         reason = "Simultaneous category inference across applicable collections; HALLMARKS excluded.")
+      if (isTRUE(gene_contacts) && !identical(collection, "HALLMARKS")) {
+        contacts <- lisa_gene_contacts_path(analysis_id, collection, dictionary_tier)
+        add(paste("single_de_gene_contacts", analysis_id, collection, dictionary_tier, sep = ":"),
+          "single_de_gene_contacts", "required", "post_lisa_status",
+          analysis_id = analysis_id, collection = collection,
+          witnesses = paste0("file:", file.path(contacts, lisa_gene_contacts_required_files())),
+          reason = "Gene contacts were requested for this single-DE unit.")
+      }
       if (isTRUE(category_evidence) && !identical(collection, "HALLMARKS")) {
         evidence_files <- "index.html"
         # Interactive evidence remains required when every static format is
@@ -552,6 +562,8 @@ lisa_artifact_witness_validation <- function(expected_row, output_dir) {
     if (startsWith(witness, "file:")) {
       relative <- substring(witness, 6L)
       path <- file.path(output_dir, relative)
+      if (identical(as.character(expected_row$stage[[1L]]), "single_de_gene_contacts"))
+        path <- lisa_contact_tsv_path(path)
       info <- file.info(path)
       material[[i]] <- file.exists(path) && !dir.exists(path) &&
         nrow(info) == 1L && is.finite(info$size[[1L]]) && info$size[[1L]] > 0
@@ -801,6 +813,7 @@ run_lisa_pipeline <- function(
     collections = registry$analysis_collection,
     run_gene_level = run_gene_level,
     category_evidence = category_evidence,
+    gene_contacts = isTRUE(.presentation$gene_contacts$enabled),
     run_reports = run_reports,
     run_kegg_maps = run_kegg_maps,
     run_hallmarks = run_hallmarks,
@@ -834,7 +847,8 @@ run_lisa_pipeline <- function(
     requested_report_mode = requested_report_mode,
     category_evidence = category_evidence,
     category_nes_variants = category_nes_variants,
-    integrated_full = identical(presentation_mode, "full")
+    integrated_full = identical(presentation_mode, "full"),
+    gene_contacts = isTRUE(.presentation$gene_contacts$enabled), dictionary_tier = lisa_dictionary
   )
   write_lisa_tsv(
     expected_artifacts, file.path(output_dir, "expected_artifacts.tsv")
@@ -952,6 +966,7 @@ run_lisa_pipeline <- function(
       c(
         "single_de_lisa", "category_contrasts", "single_de_category_evidence", "single_de_category_inference",
         "single_de_category_navigation", "single_de_gene_evidence", "contrast_category_evidence",
+        "single_de_gene_contacts",
         "single_de_category_count_heatmaps", "single_de_enrichmentmap",
         "single_de_gene_level_tables", "single_de_gene_cards",
         "single_de_volcano_overlays", "single_de_recurrent_gene_screen",
@@ -1459,6 +1474,23 @@ run_lisa_pipeline_post_lisa <- function(de_index, contrast_index, registry, outp
   }, workers = workers)
   for (value in unname(single_values)) {
     if (nrow(value)) rows[[length(rows) + 1L]] <- value
+  }
+
+  contacts <- .presentation$gene_contacts
+  if (isTRUE(contacts$enabled)) {
+    units <- completed_single[completed_single$collection != "HALLMARKS", , drop = FALSE]
+    for (i in seq_len(nrow(units))) {
+      id <- units$analysis_id[[i]]
+      collection <- units$collection[[i]]
+      tryCatch({
+        path <- lisa_run_gene_contacts_unit(output_dir, id, collection, lisa_dictionary,
+          contacts[setdiff(names(contacts), "enabled")], gene_evidence = category_evidence)
+        add_row("single_de_gene_contacts", id, collection = collection, output_path = path)
+      }, error = function(error) {
+        add_row("single_de_gene_contacts", id, collection = collection, status = "failed",
+          message = conditionMessage(error))
+      })
+    }
   }
 
   if (isTRUE(category_evidence) && any(completed_single$collection != "HALLMARKS")) {
@@ -2474,7 +2506,8 @@ lisa_run_post_script <- function(package_dir, script_name, args, trusted_run_roo
   child_libraries <- unique(c(package_library, .libPaths()))
   result <- lisa_run_subprocess(
     cmd, all_args, required = FALSE, stage = script_name, run_root = run_root,
-    env = c(R_LIBS = paste(child_libraries, collapse = .Platform$path.sep))
+    env = c(R_LIBS = paste(child_libraries, collapse = .Platform$path.sep),
+      LISA_INTERNAL_SHORT_FULL = if (isTRUE(getOption("lisaR.short_full_products", FALSE))) "true" else "false")
   )
   msg <- trimws(as.character(result$diagnostics %||% ""))
   status <- if (identical(result$exit_code, 0L)) "completed" else "failed"
@@ -2655,9 +2688,8 @@ lisa_render_run_kegg_maps <- function(presentation, output_dir, outputs_root,
         "skipped_species_mismatch", "", "KEGG contrast map omitted: the two analyses use different organisms.")
       next
     }
-    owner <- lisa_contrast_name(contrast_def)
-    gene_root <- file.path(outputs_root, "gene_level", "category_contrasts", owner,
-      paste0("collection_", collection))
+    layout <- lisa_contrast_gene_layout(contrast_def, collection, output_dir)
+    gene_root <- file.path(output_dir, layout$relative)
     tables <- list.files(gene_root, pattern = "_contrast_gene_level_paired[.]tsv$|paired_gene_evidence[.]tsv$")
     if (!length(tables)) {
       prep <- lisa_run_post_script(package_dir, "build_contrast_gene_level_product.R",

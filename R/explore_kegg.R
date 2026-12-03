@@ -277,8 +277,32 @@ lisa_explore_kegg_pathway_resource_digest <- function(cache_root, snapshot_id,
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_configure_kegg(ws, cache_root, "snapshot-2026", "Homo sapiens")
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' cache_root <- tempfile("lisa-kegg-cache-")
+#' for (type in c("pathway_list", "pathway_links")) {
+#'   source <- tempfile(fileext = ".rds")
+#'   saveRDS(setNames(character(), character()), source)
+#'   lisaR:::lisa_store_kegg_snapshot(
+#'     source, cache_root, "synthetic", "hsa", type, "all"
+#'   )
+#' }
+#' for (type in c("kgml", "image")) {
+#'   dir.create(file.path(cache_root, "kegg", "synthetic", "hsa", type))
+#' }
+#' lisa_explore_configure_kegg(ws, cache_root, "synthetic", "Homo sapiens")
+#' lisa_explore_prepare_kegg_index(ws)
 #' }
 lisa_explore_configure_kegg <- function(ws, cache_root, snapshot_id, species,
                                         max_abs_log2fc = 0.5, color_power = 1) {
@@ -511,13 +535,16 @@ lisa_explore_prepare_one_kegg_index <- function(ws, unit, settings, package_dir,
                                                 declaration_organism) {
   analysis <- as.character(unit$analysis_id[[1L]])
   collection <- as.character(unit$collection[[1L]])
-  work_root <- file.path(lisa_explore_kegg_prepare_root(ws),
-                         paste0(analysis, "__", collection))
-  if (lisa_path_entry_exists(work_root)) {
-    lisa_guarded_delete(work_root, recursive = TRUE, run_root = ws$root)
+  work_root <- lisa_explore_preparation_work_root(ws, "kegg", analysis, collection)
+  work_root <- lisa_managed_destination(work_root, create_parent = FALSE)$path
+  if (lisa_path_entry_exists(work_root) ||
+      !dir.create(work_root, showWarnings = FALSE, mode = "0700")) {
+    stop("LISA-EXPLORE-086 KEGG scratch already exists; inspect it before retrying: ",
+         work_root, call. = FALSE)
   }
-  lisa_guarded_dir_create(work_root, run_root = ws$root)
   work_root <- lisa_run_root(work_root)
+  on.exit(if (lisa_path_entry_exists(work_root))
+    lisa_guarded_delete(work_root, recursive = TRUE, run_root = NULL), add = TRUE)
   old_run_root <- getOption("lisaR.run_root", NULL)
   options(lisaR.run_root = work_root)
   on.exit(options(lisaR.run_root = old_run_root), add = TRUE)

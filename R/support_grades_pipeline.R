@@ -70,6 +70,22 @@ lisa_support_presentation_metadata <- function() {
 #' @param plot_formats Any of `png`, `svg`, `pdf`.
 #' @return Invisibly, the new run directory.
 #' @export
+#' @examples
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' refresh_lisa_support_grades(result$output_dir, tempfile("lisa-support-"),
+#'                             plot_formats = character())
+#' }
 refresh_lisa_support_grades <- function(source_run, output_dir,
     plot_formats = c("png", "svg", "pdf")) {
   source_run <- lisa_assert_run_tree_safe(source_run)
@@ -144,8 +160,8 @@ refresh_lisa_support_grades <- function(source_run, output_dir,
       }
       members <- source[!is.na(source$pathway) & nzchar(source$pathway),
         c("analysis_id", "collection", "category_id", "pathway", "NES", "pval", "hypothesis_id"), drop = FALSE]
-      members$included_in_family <- TRUE
-      members$raw_p_available <- TRUE
+      members$included_in_family <- rep(TRUE, nrow(members))
+      members$raw_p_available <- rep(TRUE, nrow(members))
       refreshed <- lisa_category_inference_source(selected, members, source$figure_title[[1L]])
       # Refresh presentation only, including existing saved figure formats;
       # source inferential values are copied unchanged from selected.

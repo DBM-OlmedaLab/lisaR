@@ -58,7 +58,7 @@ lisa_explore_catalog_character_fields <- function(catalog) {
     "gsea_path", "de_path", "contrast_path", "prepared_dir", "de_a_path",
     "de_b_path", "kegg_id", "kegg_title", "kegg_cache_root",
     "kegg_snapshot_id", "kegg_species", "kegg_resource_digest",
-    "preparation_digest"), names(catalog))
+    "preparation_digest", "viewer_path"), names(catalog))
   for (field in fields) catalog[[field]] <- as.character(catalog[[field]])
   catalog
 }
@@ -83,9 +83,20 @@ lisa_explore_read_catalog <- function(path) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   ws <- lisa_explore_open(run_dir)
-#'   head(lisa_explore_catalog(ws))
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' head(lisa_explore_catalog(ws))
 #' }
 lisa_explore_catalog <- function(ws, refresh = FALSE) {
   lisa_explore_assert_workspace(ws)
@@ -97,8 +108,24 @@ lisa_explore_catalog <- function(ws, refresh = FALSE) {
     cached <- lisa_explore_catalog_character_fields(lisa_explore_read_catalog(cache))
     if (nrow(cached)) return(cached)
   }
-  catalog <- lisa_explore_catalog_character_fields(
-    lisa_extension_discover_catalog(ws$source_run, exact_products))
+  contacts <- lisa_gene_contacts_catalog(ws$source_run)
+  catalog <- tryCatch(lisa_extension_discover_catalog(ws$source_run, exact_products),
+    error = function(error) {
+      if (nrow(contacts) && startsWith(conditionMessage(error), "LISA-EXTENSION-009"))
+        return(data.frame())
+      stop(error)
+    })
+  if (nrow(contacts)) {
+    # Saved, collection-wide viewers are not extension renderer units.
+    rows <- data.frame(unit_type = "single_de", analysis_id = contacts$analysis_id,
+      contrast_id = "", collection = contacts$collection, category_id = "",
+      supercategory_id = "", product = "gene_contacts", viewer_path = file.path(contacts$path, "index.html"),
+      entity = "", variant = "")
+    for (column in setdiff(names(catalog), names(rows))) rows[[column]] <- ""
+    for (column in setdiff(names(rows), names(catalog))) catalog[[column]] <- rep("", nrow(catalog))
+    catalog <- rbind(catalog, rows[names(catalog)])
+  }
+  catalog <- lisa_explore_catalog_character_fields(catalog)
   write_lisa_tsv(catalog, cache)
   catalog
 }
@@ -351,8 +378,24 @@ lisa_explore_unavailable_reason <- function(ws, request) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_plan(ws, request)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' request <- lisa_figure_request(
+#'   unit_type = "single_de", analysis_id = "response_a",
+#'   collection = "GOBP-C2", category_id = "SYN_SIGNAL", product = "volcano"
+#' )
+#' lisa_explore_plan(ws, request)
 #' }
 lisa_explore_plan <- function(ws, request) {
   lisa_explore_assert_workspace(ws)
@@ -370,6 +413,13 @@ lisa_explore_plan <- function(ws, request) {
     # happen. If it ever does we refuse rather than render an ambiguous figure.
     stop("LISA-EXPLORE-020 the request resolved to ", nrow(row),
          " catalog rows; exactly one is required.", call. = FALSE)
+  }
+  if (identical(request$product, "gene_contacts")) {
+    artifact_dir <- file.path(ws$source_run, dirname(row$viewer_path))
+    return(list(request = request, request_id = request_id, key = NA_character_,
+      applicable = TRUE, state = "available", reason = "", inputs = character(),
+      expected_files = length(lisa_gene_contacts_required_files(artifact_dir)),
+      artifact_dir = artifact_dir, job_id = NULL))
   }
   path_columns <- grep("_path$", names(row), value = TRUE)
   inputs <- sort(unique(unlist(row[path_columns], use.names = FALSE)))
@@ -583,9 +633,12 @@ lisa_explore_claim_slot <- function(ws, job_id) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_pump(ws)
-#' }
+#' # A tiny saved-run skeleton, with no analyses or queued figures.
+#' run_dir <- tempfile("lisa-empty-run-")
+#' dir.create(run_dir)
+#' writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+#' ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_pump(ws)
 lisa_explore_pump <- function(ws, lock_timeout_seconds = 30) {
   lisa_explore_assert_workspace(ws)
   if (!requireNamespace("callr", quietly = TRUE)) return(invisible(NULL))
@@ -643,12 +696,31 @@ lisa_explore_new_job_id <- function() {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_submit(ws, request)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' request <- lisa_figure_request(
+#'   unit_type = "single_de", analysis_id = "response_a",
+#'   collection = "GOBP-C2", category_id = "SYN_SIGNAL", product = "volcano"
+#' )
+#' job <- lisa_explore_submit(ws, request, background = FALSE)
+#' job$state
 #' }
 lisa_explore_submit <- function(ws, request, background = TRUE) {
   lisa_explore_assert_workspace(ws)
   lisa_explore_assert_request(request)
+  if (identical(request$product, "gene_contacts"))
+    stop("LISA-EXPLORE-021 Gene contacts are built in the study run. Set gene_contacts.enabled to TRUE.", call. = FALSE)
   if (!request$product %in% lisa_explore_generatable_products()) {
     stop("LISA-EXPLORE-021 this engine can currently generate only: ",
          paste(lisa_explore_generatable_products(), collapse = ", "),
@@ -831,9 +903,12 @@ lisa_explore_mark_job_failed <- function(ws, job_id, message) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_poll(ws)
-#' }
+#' # A tiny saved-run skeleton, with no analyses or queued figures.
+#' run_dir <- tempfile("lisa-empty-run-")
+#' dir.create(run_dir)
+#' writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+#' ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_poll(ws, dispatch = FALSE)
 lisa_explore_poll <- function(ws, job_id = NULL, dispatch = TRUE) {
   lisa_explore_assert_workspace(ws)
   # Release handles of workers that have already finished, then hand the free
@@ -876,8 +951,26 @@ lisa_explore_poll <- function(ws, job_id = NULL, dispatch = TRUE) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_cancel(ws, job_id)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' request <- lisa_figure_request(
+#'   unit_type = "single_de", analysis_id = "response_a",
+#'   collection = "GOBP-C2", category_id = "SYN_SIGNAL", product = "volcano"
+#' )
+#' job <- lisa_explore_submit(ws, request, background = FALSE)
+#' job$state
+#' lisa_explore_cancel(ws, job$job_id)
 #' }
 lisa_explore_cancel <- function(ws, job_id) {
   lisa_explore_assert_workspace(ws)
@@ -986,8 +1079,20 @@ lisa_explore_entry_is_current <- function(ws, entry, catalog = NULL,
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_stale_artifacts(ws)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_stale_artifacts(ws)
 #' }
 lisa_explore_stale_artifacts <- function(ws) {
   lisa_explore_assert_workspace(ws)
@@ -1044,8 +1149,20 @@ lisa_explore_catalogue_associations <- function(status, key,
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   lisa_explore_artifacts(ws)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' lisa_explore_artifacts(ws)
 #' }
 lisa_explore_artifacts <- function(ws, request = NULL) {
   lisa_explore_assert_workspace(ws)
@@ -1116,8 +1233,20 @@ lisa_explore_artifacts <- function(ws, request = NULL) {
 #' @export
 #'
 #' @examples
-#' if (interactive()) {
-#'   table(lisa_explore_status(ws)$state)
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+#' table(lisa_explore_status(ws)$state)
 #' }
 lisa_explore_status <- function(ws) {
   lisa_explore_assert_workspace(ws)
@@ -1127,6 +1256,8 @@ lisa_explore_status <- function(ws) {
   context <- lisa_explore_key_context(ws)
   resolved <- lapply(seq_len(nrow(catalog)), function(index) {
     row <- catalog[index, , drop = FALSE]
+    if (identical(row$product, "gene_contacts"))
+      return(c(key = NA_character_, state = "available", reason = ""))
     request <- lisa_explore_request_from_row(row)
     key <- lisa_explore_key(ws, request, row, context = context)
     state <- lisa_explore_entry_state(ws, lisa_explore_index_find(entries, key))

@@ -106,6 +106,14 @@ plan_lisa_outputs <- function(config, category_counts = NULL,
   n_contrasts <- nrow(contrasts)
   collections <- resolved$contract$collections
   registry <- lisa_collection_registry(collections)
+  full <- identical(report$mode, "full")
+  contacts_enabled <- isTRUE(resolved$contract$gene_contacts$enabled)
+  if ((full || contacts_enabled) && !is.null(pipeline$output_dir)) lisa_check_run_paths(
+    pipeline$output_dir, analyses, contrasts, collections,
+    pipeline$file_label_prefix, report,
+    dictionary = if (full) lisa_path_dictionary(pipeline, unique(as.character(analyses$species))),
+    gene_contacts = contacts_enabled,
+    dictionary_tier = lisa_select_pipeline_resource_references(pipeline)$dictionary_tier)
   counts <- stats::setNames(rep.int(100L, length(collections)), collections)
   if (!is.null(category_counts)) {
     supplied <- as.integer(category_counts); names(supplied) <- names(category_counts)
@@ -170,7 +178,11 @@ plan_lisa_outputs <- function(config, category_counts = NULL,
   if (interactive_overviews > 0L) product_table <- rbind(product_table,
     data.frame(unit_type = "single_de", product = "category_navigation", stringsAsFactors = FALSE),
     data.frame(unit_type = "single_de", product = "gene_evidence", stringsAsFactors = FALSE))
-  estimate <- (units * format_multiplier + interactive_overviews) * as.numeric(bytes_per_figure) +
+  contact_units <- if (isTRUE(resolved$contract$gene_contacts$enabled)) semantic_scopes else 0L
+  if (contact_units > 0L) product_table <- rbind(product_table,
+    data.frame(unit_type = "single_de", product = "gene_contacts"))
+  contact_figures <- contact_units * sum(grepl("[.](pdf|png)$", lisa_gene_contacts_required_files()))
+  estimate <- (units * format_multiplier + interactive_overviews + contact_figures + contact_units) * as.numeric(bytes_per_figure) +
     (if (report$source_data) units * 256 * 1024 else 0) +
     (if (report$recipes) units * 12 * 1024 else 0)
   list(
@@ -185,7 +197,7 @@ plan_lisa_outputs <- function(config, category_counts = NULL,
       standard_contrast_profile_figures = standard_contrast_figures,
       figure_families = nrow(product_table),
       format_multiplier = format_multiplier,
-      expected_figure_files = units * format_multiplier + interactive_overviews,
+      expected_figure_files = units * format_multiplier + interactive_overviews + contact_figures + contact_units,
       interactive_category_overviews = interactive_overviews,
       shared_gene_explorer_pages = gene_explorer_pages,
       conservative_bytes = estimate, conservative_gib = round(estimate / 1024^3, 3),
@@ -802,26 +814,26 @@ lisa_extension_filter <- function(catalog, selection) {
 #' @export
 #'
 #' @examples
-#' # Planning an extension requires a verified scientific run. The installed
-#' # sample project is offline; the prerequisite run is kept interactive.
-#' if (interactive()) {
-#'   project <- lisa_init_project(tempfile("lisa-extension-project-"))
-#'   result <- run_lisa(file.path(project, "study.yml"))
-#'   selection <- list(
-#'     selection = list(
-#'       mode = "selected",
-#'       categories = "SYN_SIGNAL",
-#'       products = "member_gene_sets"
-#'     ),
-#'     report = list(
-#'       mode = "selected",
-#'       formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
-#'       source_data = TRUE,
-#'       recipes = FALSE
-#'     )
-#'   )
-#'   extension_plan <- plan_lisa_extension(result$output_dir, selection)
-#'   extension_plan$expected_files
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' selection <- list(
+#'   selection = list(mode = "selected", categories = "SYN_SIGNAL",
+#'                    products = "member_gene_sets"),
+#'   report = list(mode = "selected",
+#'                 formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
+#'                 source_data = TRUE, recipes = FALSE)
+#' )
+#' plan_lisa_extension(result$output_dir, selection)$expected_files
 #' }
 plan_lisa_extension <- function(source_run, selection, exact_products = NULL) {
   source_run <- lisa_assert_run_tree_safe(source_run)
@@ -863,6 +875,7 @@ lisa_extension_stage_files <- function(source_run, work_root, relative_paths) {
     stop("LISA-EXTENSION-016 staging requires an authorized run root.",
          call. = FALSE)
   }
+  if (isTRUE(getOption("lisaR.short_full_products", FALSE))) managed_root <- work_root
   relative_paths <- sort(unique(as.character(relative_paths)))
   for (rel in relative_paths) {
     source <- file.path(source_run, rel)
@@ -1139,6 +1152,16 @@ lisa_extension_render_contrast <- function(unit, plan, work_root, report_root,
 
 lisa_extension_render_unit <- function(unit, plan, work_root, report_root,
                                        package_dir, code_ledger) {
+  if (isTRUE(getOption("lisaR.short_full_products", FALSE))) {
+    # Each owner gets exclusive family scratch; never reuse another owner's figures.
+    family_dirs <- file.path(work_root, c("g", "v", "h"))
+    if (any(vapply(family_dirs, lisa_path_entry_exists, logical(1))))
+      stop("LISA-FULL-004 family staging already exists.", call. = FALSE)
+    on.exit({
+      for (path in family_dirs) if (lisa_path_entry_exists(path))
+        lisa_guarded_delete(path, recursive = TRUE, run_root = work_root)
+    }, add = TRUE)
+  }
   path_columns <- grep("_path$", names(unit), value = TRUE)
   stage_paths <- unique(unlist(unit[path_columns], use.names = FALSE))
   stage_paths <- stage_paths[nzchar(stage_paths)]
@@ -1194,8 +1217,14 @@ lisa_extension_render_unit <- function(unit, plan, work_root, report_root,
     "kegg_pathway_map", "de_recurrent_genes"))
   if (length(gene_products)) {
     prefix <- lisa_extension_file_label_prefix(unit$gsea_path[[1]], analysis)
-    built <- lisa_build_single_gene_level_tables(analysis, collection,
-      file.path(work_root, "outputs"), prefix)
+    built <- local({
+      if (isTRUE(getOption("lisaR.short_full_products", FALSE))) {
+        old <- options(lisaR.run_root = work_root)
+        on.exit(options(old))
+      }
+      lisa_build_single_gene_level_tables(analysis, collection,
+        file.path(work_root, "outputs"), prefix)
+    })
     if (!identical(built$status, "completed")) stop("LISA-EXTENSION-018 gene-level derivative build failed: ", built$message, call. = FALSE)
   }
   run_builder <- function(script, args) {
@@ -1209,13 +1238,17 @@ lisa_extension_render_unit <- function(unit, plan, work_root, report_root,
   if ("gene_cards" %in% products) {
     run_builder("build_single_de_category_gene_cards.R", c("--categories", category_arg,
       "--formats", paste(render_formats, collapse = ",")))
-    lisa_extension_collect(file.path(gene_root, "category_gene_cards"),
+    lisa_extension_collect(lisa_full_family_dir(work_root,
+      file.path(gene_root, "category_gene_cards"), "g",
+      short = isTRUE(getOption("lisaR.short_full_products", FALSE))),
       file.path(target_base, "gene_cards"), categories)
   }
   if ("volcano" %in% products) {
     run_builder("build_single_de_category_volcano_overlays.R", c("--categories", category_arg,
       "--formats", paste(render_formats, collapse = ",")))
-    lisa_extension_collect(file.path(gene_root, "category_volcano_overlays"),
+    lisa_extension_collect(lisa_full_family_dir(work_root,
+      file.path(gene_root, "category_volcano_overlays"), "v",
+      short = isTRUE(getOption("lisaR.short_full_products", FALSE))),
       file.path(target_base, "volcano"), categories)
   }
   if ("heatmap" %in% products) {
@@ -1231,7 +1264,9 @@ lisa_extension_render_unit <- function(unit, plan, work_root, report_root,
       "--expression-matrix", staged_matrix,
       "--expression-matrix-column", matrix_source_column
     ))
-    lisa_extension_collect(file.path(gene_root, "leading_edge_gene_heatmaps"),
+    lisa_extension_collect(lisa_full_family_dir(work_root,
+      file.path(gene_root, "leading_edge_gene_heatmaps"), "h",
+      short = isTRUE(getOption("lisaR.short_full_products", FALSE))),
       file.path(target_base, "heatmap"), categories)
   }
   if ("kegg_pathway_map" %in% products) {
@@ -1272,10 +1307,9 @@ lisa_extension_render_contrast_native <- function(unit, plan, work_root,
   base <- file.path(report_root, "artifacts", "contrasts", contrast_id,
                     collection)
   lisa_guarded_dir_create(base)
-  out_root <- file.path(work_root, "outputs", "gene_level", "category_contrasts",
-                        contrast_id, paste0("collection_", collection))
-  prefix <- paste(prepared$output_id, collection, "contrast_gene_level",
-                  sep = "_")
+  endpoints <- lisa_explore_contrast_endpoints(list(source_run = work_root), contrast_id)
+  layout <- lisa_contrast_gene_layout(endpoints, collection, work_root)
+  out_root <- file.path(work_root, layout$relative)
   run_builder <- function(script, args) {
     result <- lisa_run_post_script(package_dir, script,
       c("--project-dir", work_root, "--contrast-id", contrast_id,
@@ -2232,30 +2266,27 @@ lisa_extension_write_index <- function(report_root, plan, inventory) {
 #' @export
 #'
 #' @examples
-#' # Rendering uses only a verified saved run and does not repeat enrichment.
-#' # The offline demonstration run is kept interactive because it creates figures.
-#' if (interactive()) {
-#'   project <- lisa_init_project(tempfile("lisa-render-project-"))
-#'   result <- run_lisa(file.path(project, "study.yml"))
-#'   selection <- list(
-#'     selection = list(
-#'       mode = "selected",
-#'       categories = "SYN_SIGNAL",
-#'       products = "member_gene_sets"
-#'     ),
-#'     report = list(
-#'       mode = "selected",
-#'       formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
-#'       source_data = TRUE,
-#'       recipes = FALSE
-#'     )
-#'   )
-#'   rendered <- render_lisa_categories(
-#'     result$output_dir,
-#'     selection,
-#'     tempfile("lisa-extension-example-")
-#'   )
-#'   rendered$validation_status
+#' \donttest{
+#' project <- lisa_init_project(tempfile("lisa-example-"))
+#' config <- file.path(project, "study.yml")
+#' cfg <- yaml::read_yaml(config)
+#' cfg$collections <- "GOBP-C2"
+#' cfg$pipeline$workers <- 1L
+#' cfg$report$category_nes_variants <- "clean"
+#' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+#' cfg$single_de <- cfg$single_de[1]
+#' cfg$contrasts <- NULL
+#' yaml::write_yaml(cfg, config)
+#' result <- run_lisa(config)
+#' selection <- list(
+#'   selection = list(mode = "selected", categories = "SYN_SIGNAL",
+#'                    products = "member_gene_sets"),
+#'   report = list(mode = "selected",
+#'                 formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
+#'                 source_data = TRUE, recipes = FALSE)
+#' )
+#' render_lisa_categories(result$output_dir, selection,
+#'                        tempfile("lisa-extension-"))$validation_status
 #' }
 render_lisa_categories <- function(source_run, selection, output_dir,
                                    exact_products = NULL) {
@@ -2372,32 +2403,18 @@ lisa_extension_render_units <- function(plan, work_root, report_root,
   group_key <- paste(plan$units$unit_type, plan$units$analysis_id,
     plan$units$contrast_id, plan$units$collection, sep = "\r")
   keys <- sort(unique(group_key))
-  if (workers <= 1L || length(keys) <= 1L) {
-    for (key in keys) {
-      unit <- plan$units[group_key == key, , drop = FALSE]
-      lisa_extension_render_unit(
-        unit, plan, work_root, report_root, package_dir, code_ledger
-      )
-    }
-    return(invisible(TRUE))
-  }
-  # Parallel units write disjoint owner/collection trees. Shared inputs (for
-  # example one expression matrix used by several collections) are staged once,
-  # serially, before any worker starts, so no two workers stage the same file.
-  path_columns <- grep("_path$", names(plan$units), value = TRUE)
-  stage_paths <- unique(unlist(plan$units[path_columns], use.names = FALSE))
-  lisa_extension_stage_files(plan$source_run, work_root,
-    stage_paths[!is.na(stage_paths) & nzchar(stage_paths)])
-  task_ids <- paste0("full_unit:", seq_along(keys))
-  values <- lisa_pipeline_map(task_ids, function(task_id) {
-    key <- keys[[match(task_id, task_ids)]]
+  # Native devices (notably Cairo/fontconfig) may already have been used in
+  # the parent while building the report. Forking here inherits their mutexes
+  # without the threads that own them and can deadlock on the first PNG.
+  # Keep this graphics-only phase in the owning process; scientific collection
+  # tasks still use the requested workers and deterministic task streams.
+  for (key in keys) {
     unit <- plan$units[group_key == key, , drop = FALSE]
     lisa_extension_render_unit(
       unit, plan, work_root, report_root, package_dir, code_ledger
     )
-    TRUE
-  }, workers = workers)
-  invisible(values)
+  }
+  invisible(TRUE)
 }
 
 # run_lisa(mode = "full"): render the FULL products of a run into its OWN
@@ -2411,14 +2428,16 @@ lisa_render_run_full_products <- function(run_dir, report, workers = 1L) {
       call. = FALSE)
   }
   artifacts <- file.path(run_dir, "artifacts")
-  work_root <- file.path(run_dir, "full_work")
+  short <- .Platform$OS.type == "windows"
+  work_root <- lisa_full_work_path(run_dir, windows = short)
   if (lisa_path_entry_exists(artifacts) || lisa_path_entry_exists(work_root)) {
     stop("LISA-FULL-002 FULL products were already rendered into this run.",
       call. = FALSE)
   }
   report <- lisa_validate_report_config(list(report = report),
     allow_selected = TRUE)
-  old_in_run <- options(lisaR.full_products_in_run = TRUE)
+  old_in_run <- options(lisaR.full_products_in_run = TRUE,
+    lisaR.short_full_products = short)
   on.exit(options(old_in_run), add = TRUE)
   catalog <- lisa_extension_discover_catalog(run_dir)
   units <- lisa_extension_filter(catalog, list(mode = "full", filters = list()))
@@ -2429,7 +2448,14 @@ lisa_render_run_full_products <- function(run_dir, report, workers = 1L) {
     policy = lisa_output_policy_table(names(report$formats)[report$formats],
       report$source_data, report$recipes),
     report = report, warning = "")
-  lisa_guarded_dir_create(work_root, managed_root)
+  if (short) {
+    # Exclusive claim; never reuse or delete another run's scratch directory.
+    if (!dir.create(work_root, recursive = FALSE, mode = "0700"))
+      stop("LISA-FULL-003 short FULL staging already exists: ", work_root, call. = FALSE)
+    on.exit(lisa_guarded_delete(work_root, recursive = TRUE, run_root = NULL), add = TRUE)
+  } else {
+    lisa_guarded_dir_create(work_root, managed_root)
+  }
   lisa_guarded_dir_create(artifacts, managed_root)
   config_files <- c("config/de_index.tsv", "config/contrast_index.tsv")
   config_files <- config_files[file.exists(file.path(run_dir, config_files))]
@@ -2442,7 +2468,7 @@ lisa_render_run_full_products <- function(run_dir, report, workers = 1L) {
   )
   lisa_extension_render_units(plan, work_root, run_dir, package_dir,
     code_ledger, workers = workers)
-  lisa_guarded_delete(work_root, recursive = TRUE, run_root = managed_root)
+  if (!short) lisa_guarded_delete(work_root, recursive = TRUE, run_root = managed_root)
   # Only the image formats are enforced here: the integrated report attaches
   # every FULL figure to its category through its exact source sidecar, so the
   # sidecars stay with the figure (as in the standard figure cards).
@@ -2473,7 +2499,7 @@ lisa_apply_format_policy <- function(root, formats) {
 
 lisa_full_products_inventory_rows <- function(run_dir) {
   run_dir <- lisa_assert_run_tree_safe(run_dir)
-  roots <- c("artifacts", file.path("outputs", "gene_level"))
+  roots <- c("artifacts", file.path("outputs", "gene_level"), lisa_gene_contacts_catalog(run_dir)$path)
   rows <- list()
   for (root in roots) {
     absolute <- file.path(run_dir, root)

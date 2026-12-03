@@ -33,6 +33,7 @@
   for (const s of D.sets) {const id = String(s.category_id); if (!setsByCategory.has(id)) setsByCategory.set(id, []); setsByCategory.get(id).push(s);}
   for (const e of D.leading_edges) {const p = String(e.pathway); if (!le[e.side].has(p)) le[e.side].set(p, new Set()); le[e.side].get(p).add(String(e.symbol));}
   const edges = (side, p) => le[side].get(String(p)) || new Set();
+  const contacts = window.lisaContrastContactView;
   let active = null, selectedGene = '', current = null;
   const svgNS = 'http://www.w3.org/2000/svg';
   function svg(tag, attrs = {}, text) {const n = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); if (text !== undefined) n.textContent = text; return n;}
@@ -56,7 +57,7 @@
     if(active)ids.category_id=active;if(selectedGene)ids.gene=selectedGene;
     window.lisaReportShell.updateContext({analysis:M.contrast_label,collection:M.collection,
       selection:active?categories.get(active).category_display_name+(selectedGene?' / '+selectedGene:''):'All categories',
-      direction:'A minus B (descriptive)',cutoff:`GSEA FDR <= ${M.gsea_padj_cutoff}`,exact_ids:ids});
+      direction:'A minus B',cutoff:`GSEA FDR <= ${M.gsea_padj_cutoff}`,exact_ids:ids});
   }
   function safeCategoryAsset(path) {
     if (typeof path !== 'string' || path.length === 0 ||
@@ -157,7 +158,7 @@
       cards.appendChild(card);
     });
   }
-  function hashFor(category) {const p = new URLSearchParams({contrast_id:String(M.contrast_id), analysis_a:String(M.analysis_a), analysis_b:String(M.analysis_b), collection:String(M.collection), tier:String(M.tier), category_id:String(category)}); if (selectedGene) p.set('gene', selectedGene); return '#' + p.toString();}
+  function hashFor(category) {const p = new URLSearchParams({contrast_id:String(M.contrast_id), analysis_a:String(M.analysis_a), analysis_b:String(M.analysis_b), collection:String(M.collection), tier:String(M.tier), category_id:String(category)}); if (selectedGene) p.set('gene', selectedGene); if(contacts) p.set('module_view', contacts.view()); return '#' + p.toString();}
   function minFDR(s) {return Math.min(...['a','b'].map(side => bool(s['evaluable_'+side]) && finite(s['gsea_fdr_'+side]) ? number(s['gsea_fdr_'+side]) : Infinity));}
   function largest(s,key) {return Math.max(...['a','b'].map(side => finite(s[key+'_'+side]) ? Math.abs(number(s[key+'_'+side])) : -Infinity));}
   function makeView() {
@@ -220,10 +221,10 @@
   }
   function support() {
     const c=categories.get(active), rows=[];
-    const fields=[['Mapped sets','n_mapped',String],['Evaluable sets','n_evaluable',String],['Significant sets (denominator n)','n_genesets_significant',String],['Positive NES','positive_pct',pct],['Negative NES','negative_pct',pct],['Exactly zero NES','zero_pct',pct],['Mean NES (significant sets)','mean_NES',fmt],['Displayed contrast endpoint','display_mean_NES',fmt],['Median NES','median_NES',fmt],['P25 - P75 (dispersion, not CI)',null,null],['Direction concordance with own mean','same_direction_pct',pct]];
+    const fields=[['Mapped sets','n_mapped',String],['Evaluable sets','n_evaluable',String],['Significant sets (denominator n)','n_genesets_significant',String],['Positive NES','positive_pct',pct],['Negative NES','negative_pct',pct],['Exactly zero NES','zero_pct',pct],['Mean NES (significant sets)','mean_NES',fmt],['Displayed contrast endpoint','display_mean_NES',fmt],['Median NES','median_NES',fmt],['P25-P75 (middle half of NES values)',null,null],['Direction concordance with own mean','same_direction_pct',pct]];
     fields.forEach(([label,key,format])=>rows.push([label,...['a','b'].map(side=>{if(['positive_pct','negative_pct','zero_pct'].includes(key)){const count={positive_pct:'n_pos_genesets',negative_pct:'n_neg_genesets',zero_pct:'n_zero_genesets'}[key];return `${c[count+'_'+side]} / ${c['n_genesets_significant_'+side]} (${pct(c[key+'_'+side])})`;}return key?format(c[key+'_'+side]):`${fmt(c['p25_NES_'+side])} - ${fmt(c['p75_NES_'+side])}`;})]));
     table('support',['Support / summary',`A: ${sideLabel('a')}`,`B: ${sideLabel('b')}`],rows);
-    el('composition').textContent=`Significant in both: ${c.n_significant_both}; only A: ${c.n_significant_A_only}; only B: ${c.n_significant_B_only}. Mean difference A-B: ${fmt(c.delta_mean_NES)}. ${c.delta_state==='not_in_canonical_contrast'?'This category has no row in the original contrast table; no delta has been added. ':''}Significant means use each side's own support. A hollow endpoint uses original non-significant contextual support, not zero. Changes can reflect different contributing sets.`;
+    el('composition').textContent=`Significant in both: ${c.n_significant_both}; only A: ${c.n_significant_A_only}; only B: ${c.n_significant_B_only}. Mean difference A-B: ${fmt(c.delta_mean_NES)}. ${c.delta_state==='not_in_canonical_contrast'?'A minus B is unavailable for this category in the original contrast table. ':''}Significant means use each side's own support. A hollow endpoint shows the original contextual mean NES for a side without individually significant gene sets. Changes can reflect different contributing sets.`;
   }
   function jaccard(a,b,available){if(!available)return {intersection_n:null,union_n:null,jaccard:null,state:'not available'};let n=0;a.forEach(g=>{if(b.has(g))n++;});const u=a.size+b.size-n;return {intersection_n:n,union_n:u,jaccard:u?n/u:null,state:u?'defined':'empty union'};}
   function overlapTables() {
@@ -277,7 +278,7 @@
     ['a','b'].forEach(side=>{current.sets.forEach((s,i)=>{const row={...base,row_type:'set',side,pathway:s.pathway,set_order:i+1};['NES','gsea_fdr','evaluable','significant','leading_edge_state'].forEach(k=>row[k]=s[k+'_'+side]);rows.push(row);});current.genes.forEach((g,j)=>{const row={...base,row_type:'gene',side,symbol:g.symbol,gene_order:j+1};['log2FC','de_fdr','de_state'].forEach(k=>row[k]=g[k+'_'+side]);rows.push(row);});current.sets.forEach((s,i)=>current.genes.forEach((g,j)=>{if(edges(side,s.pathway).has(g.symbol))rows.push({...base,row_type:'membership',side,pathway:s.pathway,symbol:g.symbol,set_order:i+1,gene_order:j+1});}));});
     return [columns.join('\t'),...rows.map(row=>columns.map(k=>escTSV(row[k]===undefined?'':row[k])).join('\t'))].join('\n')+'\n';}
   function updateLocation(){if(!active)return;try{history.replaceState(null,'',hashFor(active));}catch(_){/* Offline viewers may disable history. */}syncShell();}
-  function selectGene(g){selectedGene=String(g||'');el('gene-search').value=selectedGene;redraw();updateLocation();}
+  function selectGene(g){selectedGene=String(g||'');el('gene-search').value=selectedGene;contacts?.gene(selectedGene);redraw();updateLocation();}
   function renderStaticFigure(){
     const ix=arr(D.figure_index).find(x=>String(x.category_id)===String(active)), downloads=el('static-downloads'), figure=el('static-figure');
     downloads.replaceChildren();figure.replaceChildren();if(!ix)return;
@@ -294,10 +295,12 @@
     const group=c.macrogroup_name||c.macrogroup_id||'Macrogroup not recorded', summary=document.createElement('p');summary.className='note';summary.textContent=`${group}. A minus B: ${fmt(c.delta_mean_NES)} (${stateText(c.delta_state)}).`;info.appendChild(summary);
     const cards=[['Mapped sets',`${c.n_mapped_a} / ${c.n_mapped_b}`],['Evaluable sets',`${c.n_evaluable_a} / ${c.n_evaluable_b}`],['Significant sets',`${c.n_genesets_significant_a} / ${c.n_genesets_significant_b}`],['Significant in both / A only / B only',`${c.n_significant_both} / ${c.n_significant_A_only} / ${c.n_significant_B_only}`]];
     el('counts').replaceChildren(...cards.map(([label,value])=>{const card=document.createElement('div');card.className='count';const strong=document.createElement('strong');strong.textContent=value;const span=document.createElement('span');span.textContent=label;card.append(strong,span);return card;}));
+    contacts?.category(id, selectedGene);
     support();renderCategoryProducts();renderStaticFigure();redraw();if(writeLocation)updateLocation();else syncShell();
   }
-  function clearSelection(){selectedGene='';el('gene-search').value='';redraw();updateLocation();}
+  function clearSelection(){selectedGene='';el('gene-search').value='';contacts?.gene('');redraw();updateLocation();}
   function clearDisplayedCategory(){
+    contacts?.clear();
     active=null;current=null;selectedGene='';el('category').value='';el('gene-search').value='';
     ['category-info','counts','support','category-product-cards','matrix','conservation','overlaps','gene-table','gene-links','set-chart','set-table','static-downloads','static-figure'].forEach(id=>el(id).replaceChildren());
     el('category-products').hidden=true;el('overlap-set').replaceChildren();el('view-counts').textContent='';el('composition').textContent='';el('gene-notice').textContent='';
@@ -305,6 +308,22 @@
   function fromHash(){
     const hash=new URLSearchParams(location.hash.slice(1)), query=new URLSearchParams(location.search), get=key=>hash.has(key)?hash.get(key):query.get(key);
     for(const k of ['contrast_id','analysis_a','analysis_b','collection','tier'])if(get(k)!=null&&get(k)!==String(M[k])){clearDisplayedCategory();el('scope-error').hidden=false;el('scope-error').textContent='This link belongs to a different contrast, collection or tier. No category is displayed under the wrong scope.';return;}
+    contacts?.view(get('module_view'));
+    const supercategory = contacts && get('supercategory');
+    if (supercategory) {
+      const title = contacts.supercategory(supercategory, get('gene') || '');
+      if (title) {
+        active = null;
+        el('scope-error').hidden = true;
+        window.lisaReportShell?.updateContext({selection:title, exact_ids:{supercategory_id:supercategory,
+          contrast_id:M.contrast_id, collection:M.collection, tier:M.tier}});
+        return;
+      }
+      clearDisplayedCategory();
+      el('scope-error').hidden=false;
+      el('scope-error').textContent='No exact supercategory '+supercategory+' occurs in this contrast.';
+      return;
+    }
     const id=get('category_id')||query.get('category')||D.categories[0]?.category_id||'';
     if(id&&!categories.has(String(id))){clearDisplayedCategory();el('scope-error').hidden=false;el('scope-error').textContent=`No exact category ${id} occurs in this contrast. No fallback category was substituted.`;return;}
     el('scope-error').hidden=true;selectedGene=get('gene')||'';el('gene-search').value=selectedGene;openCategory(String(id),false);
@@ -315,7 +334,7 @@
   ['selection','set-order','gene-order'].forEach(id=>el(id).addEventListener('change',redraw));el('overlap-set').addEventListener('change',withinOverlap);
   el('category').addEventListener('change',()=>{selectedGene='';el('gene-search').value='';openCategory(el('category').value);});
   el('gene-search').addEventListener('change',()=>selectGene(el('gene-search').value.trim()));el('clear-selection').addEventListener('click',clearSelection);
-  el('reset').addEventListener('click',()=>{el('selection').value='union';el('set-order').value='fdr';el('gene-order').value='recurrence';selectedGene='';el('gene-search').value='';redraw();updateLocation();});
+  el('reset').addEventListener('click',()=>{el('selection').value='union';el('set-order').value='fdr';el('gene-order').value='recurrence';selectedGene='';el('gene-search').value='';contacts?.gene('');redraw();updateLocation();});
   for (const [id, enabled] of [['export-matrix', arr(D.formats).includes('svg')], ['export-set-chart', arr(D.formats).includes('svg')], ['export-source', D.source_data !== false], ['export-settings', D.recipes !== false]]) { el(id).hidden = !enabled; el(id).disabled = !enabled; }
   el('export-matrix').addEventListener('click',()=>downloadSVG('matrix','contrast_evidence_current.svg',true));
   el('export-set-chart').addEventListener('click',()=>downloadSVG('set-chart','contrast_gene_sets_current.svg',true));

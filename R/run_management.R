@@ -1075,7 +1075,8 @@ verify_run <- function(run_dir, workers = 1L) {
     if (length(unique(modes)) > 1L) {
       findings <- c(findings, "full_products_inventory_conflicting_modes")
     }
-    findings <- c(findings, lisa_validate_full_products_inventory(run_dir, required = "full" %in% modes))
+    findings <- c(findings, lisa_validate_full_products_inventory(run_dir, required = "full" %in% modes),
+      lisa_verify_gene_contacts(run_dir))
   }
   gate <- if (length(findings)) "FAIL" else "PASS"
   list(

@@ -92,3 +92,24 @@ The ZIP and canonical output integrity contracts are internal; callers do not
 supply a hash. A new download is private, bounded and verified before it is
 promoted or transformed, and a failure leaves registered resources unchanged.
 }
+\examples{
+source <- tempfile(fileext = ".tsv")
+utils::write.table(data.frame(gs_collection = "C5", gs_subcollection = "GO:BP",
+                              gs_exact_source = "SYNTHETIC",
+                              gs_name = c("SET_A", "SET_A"),
+                              gene_symbol = c("GENE1", "GENE2")),
+                   source, sep = "\t", quote = FALSE, row.names = FALSE)
+# This digest is trusted because these are our own synthetic bytes.
+sha256 <- digest::digest(file = source, algo = "sha256")
+installed <- install_lisa_resource(
+  source, logical_id = "synthetic_term2gene", version = "1.0.0",
+  species = "Homo sapiens", modality = "custom", schema = "term2gene@1",
+  approved_origin = "Locally constructed synthetic example", expected_sha256 = sha256,
+  cache_root = tempfile("lisa-resource-cache-")
+)
+installed$resource_id
+\dontrun{
+# Requires the user to review and accept MSigDB terms before acquisition.
+prepare_lisa_msigdb_resource(accept_terms = TRUE)
+}
+}

@@ -25,12 +25,13 @@ read_lisa_tsv <- function(path, required = TRUE) {
     quote = "",
     comment.char = "",
     check.names = FALSE,
-    stringsAsFactors = FALSE
+    stringsAsFactors = FALSE,
+    colClasses = lisa_category_tsv_classes(first_lines[[1L]])
   )
 }
 
 write_lisa_tsv <- function(x, path) {
-  lisa_guarded_write(path, function(target) utils::write.table(x, file = target, sep = "\t", quote = FALSE,
+  lisa_guarded_write(path, function(target) utils::write.table(lisa_tsv_safe_fields(x), file = target, sep = "\t", quote = FALSE,
     row.names = FALSE, col.names = TRUE, na = ""))
   invisible(path)
 }
@@ -98,4 +99,35 @@ lisa_empty_df <- function(columns) {
     as.data.frame(rep(list(character()), length(columns)), stringsAsFactors = FALSE),
     columns
   )
+}
+
+# Pin the saved inference/support schema before read.table's type inference:
+# an entirely missing count otherwise becomes logical, not integer.
+lisa_category_tsv_classes <- function(header) {
+  columns <- strsplit(header, "\t", fixed = TRUE)[[1L]]
+  counts <- c("minimum_enriched_sets", "n_sets_total", "n_sets_eligible",
+    "n_sets_evaluable", "n_sets_missing_p", "n_sets_not_eligible_or_absent",
+    "n_positive_NES", "n_negative_NES", "n_zero_NES", "n_missing_NES", "family_size")
+  numbers <- c("category_p_adjusted", "minimum_enriched_pct", "coverage_pct",
+    "alpha", "confidence_level")
+  classes <- rep(NA_character_, length(columns))
+  classes[columns %in% counts] <- "integer"
+  classes[columns %in% numbers] <- "numeric"
+  classes
+}
+
+# TSVs are unquoted by contract: escape record/field separators in text,
+# including factors and headings, without altering numeric or missing values.
+lisa_tsv_safe_fields <- function(x) {
+  escape <- function(value) {
+    value <- gsub("\t", "\\t", value, fixed = TRUE)
+    value <- gsub("\r", "\\r", value, fixed = TRUE)
+    gsub("\n", "\\n", value, fixed = TRUE)
+  }
+  for (field in names(x)) {
+    if (is.character(x[[field]]) || is.factor(x[[field]]))
+      x[[field]] <- escape(as.character(x[[field]]))
+  }
+  names(x) <- escape(names(x))
+  x
 }

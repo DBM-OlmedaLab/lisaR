@@ -8,7 +8,7 @@ identity_report_environment <- function() {
 
 identity_real_paths <- function() {
   paste0("outputs/gene_level/category_contrasts/CELLS_03_B16_cells_LoF_sh2_vs_sh3/collection_PATHWAYS/contrast_category_cards/",
-    c("20_PAK_SIGNALING", "51_ALK_SIGNALING"), "_contrast_category_card")
+    c("20_PAK_SIGNALING", "51_ALK_SIGNALING"), "_card")
 }
 
 test_that("report identity separates known linear-checksum collisions deterministically", {
@@ -43,7 +43,7 @@ test_that("an identity collision cannot reuse an existing cache or contract", {
 
 test_that("colliding native contrast names retain distinct recipes and scientific source rows", {
   e <- identity_report_environment()
-  root <- tempfile("report-native-collision-")
+  root <- lisa_test_short_tempfile("report-native-collision-")
   dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
   owner <- "CELLS_03_B16_cells_LoF_sh2_vs_sh3"

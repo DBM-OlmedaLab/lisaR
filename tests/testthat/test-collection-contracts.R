@@ -313,13 +313,14 @@ test_that("low-level semantic defaults resolve the registered resource bundle", 
   expect_true(resolved$registered_category_map)
   expect_identical(resolved$source, "registered_defaults")
 
-  expect_error(
-    lisaR:::lisa_resolve_low_level_resource_paths(
-      species = fixture$species,
-      lisa_dictionary = "core",
-      universes = "GOBP-C2",
-      term2gene_path = fixture$paths[["msigdb_term2gene"]]
-    ),
-    "LISA-RESOURCE-027.*all three"
+  memberships_only <- lisaR:::lisa_resolve_low_level_resource_paths(
+    species = fixture$species,
+    lisa_dictionary = "core",
+    universes = "GOBP-C2",
+    term2gene_path = fixture$paths[["msigdb_term2gene"]]
   )
+  expect_identical(memberships_only$lisa_dictionary_path, resolved$lisa_dictionary_path)
+  expect_identical(memberships_only$category_map_path, resolved$category_map_path)
+  expect_identical(memberships_only$term2gene_path, fixture$paths[["msigdb_term2gene"]])
+  expect_true(memberships_only$registered_category_map)
 })

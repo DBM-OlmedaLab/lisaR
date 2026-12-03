@@ -1,0 +1,321 @@
+---
+title: "Worked example: melanoma RNA-seq (Riaz)"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{2. Riaz}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+This guide runs lisaR on a real study. Riaz and colleagues sequenced the RNA
+of melanoma biopsies taken from patients before and during treatment with
+nivolumab, an antibody against PD-1
+([Riaz et al., Cell 2017](https://doi.org/10.1016/j.cell.2017.09.028);
+data in [GEO GSE91061](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE91061)).
+The example compares patients whose tumours responded to treatment with
+patients whose disease progressed.
+
+You do not repeat the differential-expression analysis. lisaR downloads the
+DESeq2 results that were prepared for this example and starts from them, as
+it would from your own table.
+
+In this guide you first analyse one comparison, during treatment, and read
+its report. Then you analyse the comparisons before and during treatment
+together.
+
+```{r design-figure, echo=FALSE, out.width="100%", fig.alt="Diagram of the Riaz example: two comparisons of responders with progressive disease, before treatment (PRE) and during treatment (ON), each summarised in LISA categories, and a comparison of the two, ON minus PRE.", fig.cap="The Riaz example. Each comparison is analysed on its own; the report then sets the two side by side."}
+knitr::include_graphics("figures/riaz-example-design.png")
+```
+
+## What you need
+
+- lisaR installed, as in [Get started](get-started.html).
+- An internet connection: the example data are about 19 MB, and the
+  gene-set memberships, if you have not prepared them yet, about 44 MB.
+- About 600 MB of free disc space for the first report, and another 1 GB for
+  the report of both comparisons.
+- 10 to 30 minutes for each analysis, depending on your computer.
+
+## The study in brief
+
+The prepared data cover 26 patients with a biopsy before treatment and a
+biopsy during treatment: 8 patients with a complete or partial response
+(CR/PR) and 18 with progressive disease (PD). Half of the patients had
+progressed earlier on ipilimumab, another immunotherapy.
+
+For each time point, DESeq2 compared CR/PR with PD, with prior ipilimumab
+taken into account in the model. Each comparison is a table with one row for
+each of 22,070 genes.
+
+| Comparison | Analysis name | Positive values mean |
+|---|---|---|
+| CR/PR versus PD, before treatment | `responders_vs_pd_pre` | higher in responders before treatment |
+| CR/PR versus PD, during treatment | `responders_vs_pd_on` | higher in responders during treatment |
+
+## Prepare the gene-set memberships
+
+Skip this step if you have already done it for
+[Analyse your own results](your-own-results.html): it is needed once per
+computer.
+
+lisaR needs to know which genes belong to each gene set. These memberships
+come from the Molecular Signatures Database (MSigDB). Read the
+[MSigDB terms of use](https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp)
+and the separate conditions for the KEGG and BioCarta gene sets that they
+point to. Set `accept_terms = TRUE` only if you accept them.
+
+```{r prepare-msigdb, eval=FALSE}
+library(lisaR)
+prepare_lisa_msigdb_resource(accept_terms = TRUE)
+```
+
+The download and preparation took about 30 seconds on the computer used to
+test these guides.
+
+## Download the example data
+
+```{r install-bundle, eval=FALSE}
+riaz <- install_lisa_example_bundle(
+  "riaz-gse91061",
+  destination = "C:/lisa/riaz-data"
+)
+```
+
+On a Mac or on Linux, replace `"C:/lisa/riaz-data"` with
+`"~/lisa/riaz-data"`, here and in the commands below.
+
+lisaR downloads the prepared data from the public
+[lisaR example-data releases](https://github.com/DBM-OlmedaLab/lisaR-example-data/releases),
+checks every file and puts them in the new folder `C:/lisa/riaz-data`. It
+will not write into a folder that already exists. The download took 3
+seconds on the computer used to test this guide. The folder holds about
+45 MB: the DESeq2 tables in `outputs/lisa_inputs`, the normalised expression
+values and the sample table.
+
+## Run the on-treatment comparison
+
+```{r run-on, eval=FALSE}
+on_table <- file.path(riaz$bundle, "outputs", "lisa_inputs",
+                      "responders_vs_pd_on.tsv")
+
+result <- run_lisa(
+  de = list(responders_vs_pd_on = on_table),
+  output_dir = "C:/lisa/riaz-on",
+  species = "Homo sapiens",
+  method = "DESeq2",
+  positive_direction = "Higher in CR/PR responders than in PD during treatment"
+)
+result$gate
+```
+
+What each part does:
+
+- `riaz$bundle` is the folder you downloaded, `C:/lisa/riaz-data`. The first
+  line gives the full path of the on-treatment table inside it.
+- `de` names the analysis `responders_vs_pd_on` and points to the table.
+  The table is a complete DESeq2 results table, so `method = "DESeq2"` is
+  enough for lisaR to find its columns.
+- `positive_direction` is the sentence that the report shows at the top of
+  each results page.
+
+R prints the same progress lines as in [Get started](get-started.html):
+`Reading DE input`, `Running GSEA` and `Writing plots`. On Linux, lisaR
+splits the work between four R processes, called workers. On the Linux
+computer used to test this guide, the run took 8 minutes with four workers
+and 11 minutes with one. On Windows and on a Mac, lisaR always uses one
+worker, so expect at least 11 minutes. The report folder takes about
+530 MB.
+
+When it finishes, `result$gate` prints:
+
+```
+[1] "PASS"
+```
+
+If you started a new R session after the download, set `riaz` again before
+the first line:
+`riaz <- list(bundle = "C:/lisa/riaz-data")`.
+
+## Read the on-treatment report
+
+```{r open-on, eval=FALSE}
+browseURL(result$report_index)
+```
+
+Click **Open results** under **responders_vs_pd_on**. The page opens on the
+`GOBP-C2` categories, in the **Category significance** view, as in
+[Get started](get-started.html).
+
+```{r category-figure, echo=FALSE, out.width="100%", fig.alt="Category significance view for the Riaz on-treatment comparison in GOBP-C2: categories grouped in supercategories, stars for the adjusted category P value on the left and mean NES dots on the right.", fig.cap="Riaz, CR/PR versus PD during treatment, `GOBP-C2`. Stars mark each category's adjusted P value. Dots show the mean NES of the category's significant gene sets; positive values point to genes that are higher in responders."}
+knitr::include_graphics("figures/riaz-example-category.png")
+```
+
+Three categories show how to read the two panels together. The numbers come
+from the category evidence page of each category; to open it, choose
+**Category evidence** in the **Section** menu and pick the category.
+
+- **Adaptive immunity and antigen presentation** has `****` and a mean NES
+  of 2.13. Of its 238 significant gene sets, 237 have a positive NES: genes
+  of these sets are mostly higher in responders. The evidence page gives
+  **d/N** as 104/254: enrichment is supported in at least 104 of the 254
+  gene sets of the category that could be tested. This is a minimum, not an
+  exact count.
+- **Cytoskeleton and contractility** also has `****`, but its dot sits at
+  0.01. Its significant gene sets point both ways, 85 with a positive NES
+  and 77 with a negative one, and their mean is close to zero. A dot near
+  zero does not mean that nothing changed: open the category to see the
+  sets that go each way.
+- **Growth factor and RTK pathways** has a dot at 1.02 from 68 significant
+  gene sets, but no star: its category adjusted P value is 0.31.
+
+The stars depend on the GSEA P values of the gene sets, which can
+overestimate significance because genes are not independent of one another.
+[Read, explore and share a report](read-explore-share.html) explains every
+part of the report, including the category evidence pages.
+
+## Analyse before and during treatment together
+
+The example data also contain everything needed to analyse both time points
+in one report, with the comparison of the two. This step uses a study file
+prepared for the example: it gives the two comparisons their labels and
+directions and adds the normalised expression values, which some figures
+need.
+
+The preparation script needs the `data.table` package, which is not
+installed with lisaR. Install it once:
+
+```{r install-data-table, eval=FALSE}
+install.packages("data.table")
+```
+
+Then create the study folder:
+
+```{r prepare-project, eval=FALSE}
+project <- "C:/lisa/riaz-pre-on"
+Sys.setenv(
+  LISAR_RIAZ_PREPARED_BUNDLE = "C:/lisa/riaz-data",
+  LISAR_RIAZ_PROJECT_DIR = project
+)
+scripts <- system.file("examples", "riaz-gse91061", "scripts",
+                       package = "lisaR")
+rscript <- file.path(R.home("bin"), "Rscript")
+
+system2(rscript, c("--vanilla",
+  shQuote(file.path(scripts, "11_prepare_prepared_project.R"))))
+```
+
+What each part does:
+
+- `Sys.setenv()` tells the scripts where the downloaded data are and which
+  new folder to create.
+- `scripts` is the folder of example scripts installed with lisaR.
+- `system2(rscript, ...)` runs a script in a separate R process, the same
+  way as typing `Rscript` in a terminal.
+
+The script copies the tables into `C:/lisa/riaz-pre-on`, writes the study
+file `study.yml` and checks it. It took 34 seconds on the computer used to
+test this guide. Near the end it prints:
+
+```
+RIAZ_PREPARED_PROJECT=PASS
+```
+
+The line after it, which starts with `Next, run:`, gives the next step as a
+terminal command. In R, use the command below instead.
+
+Now run the analysis:
+
+```{r run-pre-on, eval=FALSE}
+system2(rscript, c("--vanilla",
+  shQuote(file.path(scripts, "09_run_lisa_example.R"))))
+browseURL(file.path(project, "out", "report_index.html"))
+```
+
+The script first checks the plan of the analysis and prints
+`LISA_PLAN_GATE=PASS`. Then it runs the analysis and prints
+`LISA_STANDARD_GATE=PASS` when the report is complete and checked. On the
+Linux computer used to test this guide, preparation and run together took
+23 minutes with the four workers set in the study file; the analysis alone
+took 28 minutes with one worker. The report folder, `C:/lisa/riaz-pre-on/out`,
+takes about 1 GB.
+
+The first page of the report shows three cards: **Baseline: responders vs
+PD**, **On-treatment: responders vs PD**, and **Response-group separation:
+ON minus PRE**. The third one sets the two category profiles side by side.
+A positive value means a larger mean NES during treatment than before. It
+describes the difference; it is not a statistical test of it. To test
+whether the difference between responders and PD changes with treatment, a
+model must be fitted to the original data.
+
+## Add every figure for the two comparisons
+
+The report has the category plots and the evidence pages. Volcano plots,
+gene heatmaps and other figures for each category can be added later from
+the saved results, without running the analysis again. For one figure at a
+time, use the Shiny application described in
+[Read, explore and share a report](read-explore-share.html).
+
+To add every such figure for both comparisons at once, lisaR includes a
+script that builds a new, larger report next to the first one:
+
+```{r selected-full, eval=FALSE}
+builder <- system.file("scripts", "build_selected_LISA_report.R",
+                       package = "lisaR")
+system2(rscript, c("--vanilla", shQuote(builder),
+  "--source-dir", shQuote(file.path(project, "out")),
+  "--output-dir", shQuote("C:/lisa/riaz-full"),
+  "--analyses", "responders_vs_pd_pre,responders_vs_pd_on",
+  "--contrasts", "response_separation_by_time",
+  "--complete-missing", "true",
+  "--title", shQuote("Response-group separation during and before nivolumab")))
+browseURL("C:/lisa/riaz-full/report_index.html")
+```
+
+`--complete-missing true` asks the script to draw the figures that the first
+report does not have. It uses the saved results and does not repeat the
+analysis; the first report is not changed. It is large: on the Linux
+computer used to test this guide, it took 50 minutes and wrote 9,572 files,
+6.3 GB in total.
+
+## Rebuild the inputs from the original study
+
+The prepared data save you from repeating the DESeq2 analysis. If you want to
+repeat it, lisaR includes the scripts that built the data, numbered `00` to
+`05`. They download four files from GEO, check six supplementary files of
+the article that you obtain from the publisher, rebuild the patient pairs
+and fit the DESeq2 models. This is a separate, longer task that this guide
+does not need. To see the scripts:
+
+```{r reconstruction, eval=FALSE}
+scripts <- system.file("examples", "riaz-gse91061", "scripts",
+                       package = "lisaR")
+list.files(scripts, pattern = "^0[0-5]_")
+```
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `LISA-RESOURCE-028 MSigDB 2026.1 download failed` | Check your internet connection and run `prepare_lisa_msigdb_resource()` again; nothing has been changed. |
+| `LISA-EXAMPLE-032 example distribution download failed` | Check your internet connection and run `install_lisa_example_bundle()` again; nothing has been changed. |
+| `LISA-EXAMPLE-030 destination already exists` | The example data are already in that folder. Use them with `riaz <- list(bundle = "C:/lisa/riaz-data")`, or choose a new folder. |
+| `LISA-RUN-DEST-001 output_dir must be a new directory` | The report folder already exists. Choose a new name for `output_dir`. |
+| `Required R packages are unavailable: data.table` | Run `install.packages("data.table")` and run the script again. |
+| `system2()` returns a number other than 0 | Read the lines printed above it; the script states what it checked and what failed. |
+| R stops with any other message | Keep the full message and the folder, then follow [Troubleshooting](troubleshooting.html). |
+
+## Where to go next
+
+- [Read, explore and share a report](read-explore-share.html). The category
+  evidence pages, the other views of the category plot, new figures from a
+  saved report, and how to send a report to colleagues.
+- [Analyse your own results](your-own-results.html). The same steps with
+  your own DESeq2, limma or edgeR table.
+- [Worked example: proteomics (CPTAC)](cptac-example.html). The same
+  analysis on protein abundance in kidney cancer.

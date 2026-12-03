@@ -778,7 +778,7 @@ test_that("NES report selector respects subsets and keeps exact recipe inputs", 
   expect_match(html, '>Percentiles</option>', fixed = TRUE)
   expect_false(grepl("Category NES views", html, fixed = TRUE))
   expect_match(html, "Download this view", fixed = TRUE)
-  expect_match(html, "not a confidence interval", fixed = TRUE)
+  expect_match(html, "P25-P75 spans the middle half of those sets' NES values.", fixed = TRUE)
   copies <- list.files(file.path(root, "report_figure_data"), recursive = TRUE, full.names = TRUE)
   copied_source <- copies[basename(copies) == basename(source)]
   expect_length(copied_source, 1L)

@@ -33,3 +33,73 @@ test_that("a conflicting dry run is rejected before any project is created", {
     "LISA-RUN-ARGS-004")
   expect_false(dir.exists(target))
 })
+
+test_that("simple contact options validate before any destination is created", {
+  target <- tempfile("invalid-contacts-")
+  args <- list(de = "nonexistent.tsv", output_dir = target, species = "Homo sapiens")
+  expect_error(run_lisa(config = list(gene_contacts = list(enabled = TRUE)),
+    gene_contacts = FALSE), "LISA-RUN-ARGS-002.*gene_contacts")
+  expect_error(run_lisa(config = list(contrasts = list()), contrast_direction = "all"),
+    "LISA-RUN-ARGS-002.*contrast_direction")
+  expect_error(do.call(run_lisa, c(args, list(contrast_direction = "all"))),
+    "LISA-RUN-ARGS-013.*contrast_direction")
+  expect_error(do.call(run_lisa, c(args, list(gene_contacts = list(TRUE)))),
+    "LISA-CONFIG-TYPE-002.*gene_contacts")
+  expect_error(do.call(run_lisa, c(args, list(gene_contacts = list(enabled = "yes")))),
+    "LISA-CONFIG-BOOL-001.*gene_contacts.enabled")
+  expect_error(do.call(run_lisa, c(args, list(gene_contacts = list(unknown = TRUE)))),
+    "LISA-CONFIG-UNKNOWN-001.*gene_contacts.unknown")
+  expect_error(do.call(run_lisa, c(args, list(gene_contacts = list(min_intersection = 0)))),
+    "min_intersection")
+  expect_false(file.exists(target))
+})
+
+test_that("simple contact options map to the generated study and run end to end", {
+  skip_if_not_installed("yaml")
+  skip_if_not(capabilities("cairo"))
+  skip_if_not(file.exists(system.file("Meta/package.rds", package = "lisaR")),
+    "requires an installed lisaR tree")
+  project <- lisa_init_project(lisa_test_short_tempfile("simple-contacts-"))
+  on.exit(lisa_test_cleanup_path(project), add = TRUE)
+  cfg <- yaml::read_yaml(file.path(project, "study.yml"))
+  args <- list(
+    de = list(A = file.path(project, cfg$single_de[[1L]]$de_path)),
+    species = "Homo sapiens", positive_direction = "Higher after treatment",
+    collections = "GOBP-C2", workers = 1L, svg = FALSE, recipes = FALSE,
+    resources = list(dictionary = cfg$pipeline$dictionary_resource,
+      term2gene = cfg$pipeline$term2gene_resource,
+      category_map = cfg$pipeline$category_map_resource),
+    pipeline = cfg$pipeline[c("run_ora", "run_kegg_maps", "run_hallmarks",
+      "sufficiency_action", "sufficiency_ignore_reason")],
+    report = list(category_nes_variants = "clean")
+  )
+  run <- do.call(run_lisa, c(args, list(
+    output_dir = file.path(project, "on"), gene_contacts = TRUE)))
+  expect_identical(run$gate, "PASS")
+  expect_identical(jsonlite::read_json(run$config_path)$gene_contacts, list(enabled = TRUE))
+  units <- lisa_gene_contacts_catalog(run$output_dir)
+  expect_identical(units$analysis_id, "A")
+  expect_true(all(file.exists(file.path(run$output_dir, units$path,
+    lisa_gene_contacts_required_files()))))
+
+  args$de$B <- file.path(project, cfg$single_de[[2L]]$de_path)
+  args$contrast <- c("A", "B")
+  cases <- list(TRUE, FALSE, list(categories = "all"),
+    list(enabled = FALSE, categories = "all"), list(), NULL)
+  expected <- list(list(enabled = TRUE), list(enabled = FALSE),
+    list(categories = "all", enabled = TRUE), list(enabled = FALSE, categories = "all"),
+    list(enabled = TRUE), NULL)
+  directions <- c("same", "opposite", "all", "same", "opposite", NA_character_)
+  for (i in seq_along(cases)) {
+    direction <- if (is.na(directions[[i]])) NULL else directions[[i]]
+    plan <- do.call(run_lisa, c(args, list(output_dir = file.path(project, paste0("plan", i)),
+      dry_run = TRUE, gene_contacts = cases[[i]], contrast_direction = direction)))
+    study <- jsonlite::read_json(plan$config_path)
+    expect_identical(study$gene_contacts, expected[[i]])
+    expect_identical(study$contrasts[[1L]]$expected_direction, direction)
+  }
+  target <- file.path(project, "invalid")
+  expect_error(do.call(run_lisa, c(args, list(output_dir = target,
+    contrast_direction = "both"))), "expected_direction must be all, same, or opposite")
+  expect_false(file.exists(target))
+})

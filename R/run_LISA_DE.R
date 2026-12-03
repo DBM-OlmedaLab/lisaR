@@ -281,6 +281,8 @@ run_LISA_DE <- function(
     pvalue_col = pvalue_col,
     gene_id_col = gene_id_col
   )
+  symbol_source <- std$column_mapping$source_column[std$column_mapping$standard_column == "symbol"]
+  lisa_check_identifier_overlap(de[[symbol_source]], term2gene_raw$gene_symbol, comparison_name)
   comparison_name <- safe_file_label(comparison_name)
   file_label_prefix <- safe_file_label(file_label_prefix %||% "LISA")
   input_receipt_path <- NULL
@@ -368,6 +370,7 @@ run_LISA_DE <- function(
     msigdb_target_species = term2gene_resolved$target_species,
     has_canonical_kegg_gene_sets = any(grepl("^KEGG_", unique(term2gene$gs_name)) & !grepl("^KEGG_MEDICUS", unique(term2gene$gs_name))),
     fgsea_nperm = ifelse(is.null(fgsea_nperm), NA_integer_, as.integer(fgsea_nperm)),
+    fgsea_eps = fgsea_eps,
     fgsea_mode = ifelse(is.null(fgsea_nperm), "multilevel", "permutation"),
     gsea_padj_cutoff = gsea_padj_cutoff,
     stringsAsFactors = FALSE
@@ -517,7 +520,7 @@ run_LISA_DE <- function(
       prepared_nes <- lisa_prepare_category_nes_variants(
         prepare_category_plot_df(summaries$gsea, plot_order), gsea_classified,
         gsea_padj_cutoff = gsea_padj_cutoff, title = display_title %||% comparison_name,
-        subtitle = paste(c(comparison_subtitle, positive_direction), collapse = "\n"))
+        subtitle = lisa_plot_context_subtitle(comparison_subtitle, positive_direction))
       nes_variant_manifest <- lisa_write_runtime_nes_variants(prepared_nes,
         dirs, comparison_name, universe, file_label_prefix, category_nes_variants,
         plot_formats, scope = "single")
@@ -1386,8 +1389,7 @@ log_msg <- function(verbose, ...) {
 }
 
 read_tsv_local <- function(path) {
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "",
-                    stringsAsFactors = FALSE, check.names = FALSE)
+  read_lisa_tsv(path)
 }
 
 write_tsv_local <- function(x, path) {
@@ -1456,10 +1458,16 @@ export_lisa_msigdb_term2gene <- function(out_path, db_species, target_species, c
 
   fetch_one <- function(collection) {
     log_msg(verbose, "Fetching msigdbr db_species=%s species=%s collection=%s", db_species, target_species, collection)
-    tryCatch(
-      msigdbr::msigdbr(db_species = db_species, species = target_species, collection = collection),
-      error = function(e) msigdbr::msigdbr(db_species = db_species, species = target_species, category = collection)
-    )
+    # Select the supported API before calling it; fetch errors must propagate
+    # unchanged rather than trigger a second call using a deprecated argument.
+    collection_arg <- if ("collection" %in% names(formals(msigdbr::msigdbr))) {
+      "collection"
+    } else {
+      "category"
+    }
+    args <- list(db_species = db_species, species = target_species)
+    args[[collection_arg]] <- collection
+    do.call(msigdbr::msigdbr, args)
   }
 
   raw <- do.call(rbind, lapply(collections, fetch_one))
@@ -3169,6 +3177,13 @@ plot_lisa_gsea_lollipop <- function(summary_df, group_by_supracategory, plot_ord
   p
 }
 
+# Keep distinct context lines, omitting empty values and exact duplicates.
+lisa_plot_context_subtitle <- function(comparison_subtitle, positive_direction) {
+  lines <- c(comparison_subtitle, positive_direction)
+  lines <- as.character(lines[!is.na(lines)])
+  paste(unique(lines[nzchar(trimws(lines))]), collapse = "\n")
+}
+
 lisa_apply_plot_context <- function(plot, display_title = NULL,
                                     comparison_subtitle = NULL,
                                     positive_direction = NULL) {
@@ -3176,13 +3191,10 @@ lisa_apply_plot_context <- function(plot, display_title = NULL,
     !is.null(x) && length(x) > 0L && !is.na(x[[1]]) &&
       nzchar(trimws(as.character(x[[1]])))
   }
-  subtitle <- c(
-    if (nonempty(comparison_subtitle)) as.character(comparison_subtitle[[1]]),
-    if (nonempty(positive_direction)) as.character(positive_direction[[1]])
-  )
+  subtitle <- lisa_plot_context_subtitle(comparison_subtitle, positive_direction)
   additions <- list()
   if (nonempty(display_title)) additions$title <- as.character(display_title[[1]])
-  if (length(subtitle)) additions$subtitle <- paste(subtitle, collapse = "\n")
+  if (nzchar(subtitle)) additions$subtitle <- paste(subtitle, collapse = "\n")
   if (!length(additions)) return(plot)
   plot +
     do.call(ggplot2::labs, additions) +

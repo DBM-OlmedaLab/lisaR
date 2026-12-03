@@ -65,4 +65,6 @@ if (!identical(evidence$metadata$collection, cfg$universe)) stop("Rendered evide
 if (nzchar(cfg$gene_explorer_href)) evidence$metadata$gene_explorer_href <- cfg$gene_explorer_href
 if (!nzchar(cfg$output_dir)) cfg$output_dir <- file.path(cfg$project_dir, "outputs", "gene_level", "category_contrasts", cfg$contrast_id, paste0("collection_", cfg$universe), "contrast_evidence")
 get("render_lisa_contrast_evidence", ns)(evidence, cfg$output_dir, formats = cfg$formats, variants = cfg$variants, report_href = cfg$report_href)
+get("lisa_render_contrast_contacts", ns)(cfg$project_dir, evidence, cfg$output_dir,
+  expected_direction = row$expected_direction)
 cat("Descriptive contrast evidence completed: ", nrow(evidence$categories), " categories; ", nrow(evidence$sets), " paired set assignments. No enrichment or DE recalculated.\n", sep = "")

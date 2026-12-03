@@ -157,9 +157,9 @@ lisa_plot_support_lollipop <- function(summary_df, group_by_supracategory, plot_
       expand = ggplot2::expansion(mult = c(.18, .18))) +
     ggplot2::labs(x = "Mean NES (right panel)", y = NULL, size = "n gene sets",
       caption = paste0(lisa_support_legend(), "\n",
-        "Support: at least d/N evaluable sets; blank = no positive bound or not evaluable (see complete table). Sets may overlap.\n",
-        "Points: historical mean NES, size and dictionary colours among individually significant members only; missing means remain blank.",
-        if (direction) "\nRight-hand percentages: same-direction members among the individually significant sets, NOT the support bound." else "")) +
+        "Support: at least d of N evaluable sets. Blank means a lower bound of zero or unavailable; see the complete table.\n",
+        "Points show mean NES of individually significant sets; size shows their count. Colours follow the LISA dictionary.",
+        if (direction) "\nRight-hand percentages show how many individually significant sets have the same NES sign as the mean, as a share of those sets." else "")) +
     ggplot2::theme_minimal(base_size = 10) +
     ggplot2::theme(legend.position = "right", panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank(), strip.text = ggplot2::element_text(face = "bold", size = 9),

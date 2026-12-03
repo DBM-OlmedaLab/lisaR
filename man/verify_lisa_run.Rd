@@ -6,10 +6,12 @@
 \value{A list containing \code{gate}, \code{findings} and the path to the file list used for verification. Incomplete, changed or planning artifacts return \code{gate = "FAIL"} with explanatory findings. An unsafe or unreadable path can raise an error before verification.}
 \description{Checks that every expected file is present and unchanged and that lisaR completed its final scientific validation. A \code{PLAN_PASS} artifact returns \code{gate = "FAIL"} with finding \code{planning_artifact_not_scientific_run}.}
 \examples{
-project <- lisa_init_project(tempfile("lisa-verify-project-"))
+# Windows limits the length of file paths, so the example uses a short folder.
+example_tmp <- if (.Platform$OS.type == "windows") path.expand("~") else tempdir()
+project <- lisa_init_project(tempfile("lv-", tmpdir = example_tmp))
 config <- file.path(project, "study.yml")
 plan <- yaml::read_yaml(config)
-plan$pipeline$output_dir <- "results/example"
+plan$pipeline$output_dir <- "e"
 plan$pipeline$dry_run <- TRUE
 plan$pipeline$sufficiency_action <- "ignore_with_reason"
 plan$pipeline$sufficiency_ignore_reason <- "Synthetic sample fixture."
@@ -18,4 +20,5 @@ planned <- run_lisa(config)
 check <- verify_lisa_run(planned$plan_dir)
 check$gate
 check$findings
+unlink(project, recursive = TRUE)
 }

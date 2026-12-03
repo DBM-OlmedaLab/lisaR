@@ -1,0 +1,51 @@
+/* Copyright (C) 2026 CSIC. Author: David Olmeda Casadomé. GPL-3. */
+.contrast-contact-heading {display:flex; flex-wrap:wrap; align-items:baseline; gap: .6rem 1.25rem;}
+#joint-card .joint-network {display:grid; grid-template-columns:minmax(17rem, 1fr) minmax(23rem, 1.35fr); align-items:start; gap:.6rem 1rem;}
+.joint-network > p {grid-column:1 / -1; margin:.2rem 0;}
+.joint-network > svg {width:100%; max-height:26rem;}
+#joint-card .table-wrap {overflow:auto; max-height:25rem; margin:.5rem 0;}
+#joint-card .table-wrap thead {position:sticky; top:0; z-index:1;}
+.joint-legend-pos::before,.joint-legend-neg::before,.joint-legend-none::before {content:''; display:inline-block; border-radius:50%; width:.7em; height:.7em; margin:0 .25em 0 .5em;}
+.joint-legend-pos::before {background:#bb3434;}
+.joint-legend-neg::before {background:#2863a1;}
+.joint-legend-none::before {background:#a2aab5;}
+.contrast-supercategory > :is(.toolbar, #counts, .panel:not(#contact-modules)) {display:none;}
+@media (max-width:760px) {#joint-card .joint-network {grid-template-columns:minmax(0, 1fr);}}
+
+.contact-summary {margin:0; color:#203847; background:#fff; font:15px system-ui,sans-serif;}
+.contact-summary main {max-width:1500px; padding:1rem; margin:auto;}
+.contact-summary a {color:#1f587e;}
+.contact-summary h1 {margin:.25rem 0;}
+.contact-summary h2 {margin:0 0 .5rem;}
+.contact-summary section {padding:1rem 0; border-top:1px solid #d8e4ec;}
+.contact-summary header {margin-bottom:1rem;}
+.contact-summary label {margin-right:1rem;}
+.contact-summary .contrast-plot {overflow:auto; max-height:65vh; margin:.7rem 0; border:1px solid #d8e4ec;}
+.contact-summary table {border-collapse:separate; border-spacing:1px; font-variant-numeric:tabular-nums;}
+.contact-summary th,.contact-summary td {padding:.25rem .45rem; white-space:nowrap; text-align:right;}
+.contact-summary th {background:#eff5f8;}
+.contact-summary td > a {color:inherit; display:block;}
+.contact-summary tbody th {position:sticky; left:0; z-index:1; text-align:left;}
+.contact-summary thead {position:sticky; top:0; z-index:2;}
+.contact-summary td.unmeasured {background:#eceef1; color:#596976;}
+.contact-summary .matrix-diagonal {background:#e5eaf0; color:#596976;}
+.contact-summary .scale {display:inline-block; width:5rem; height:.85em; background:linear-gradient(90deg,#f4f8fc,#2165a4);}
+.contact-summary .pair-start {border-left:2px solid #dce6ed;}
+.contact-summary #gene-results td {border-bottom:1px solid #e5eaf0; text-align:left;}
+.contact-summary :focus-visible {outline:2px solid #124f7b; outline-offset:-2px;}
+:is(.contact-summary, #joint-card) th button {
+  background:none; border:0; color:inherit; cursor:pointer; font:inherit;
+  padding:0; text-align:inherit; text-decoration:underline; text-underline-offset:2px;
+}
+:is(.contact-summary, #joint-card) [aria-sort="ascending"] button::after {content:' ↑';}
+:is(.contact-summary, #joint-card) [aria-sort="descending"] button::after {content:' ↓';}
+.contact-summary summary {cursor:pointer;}
+/* Keep the compact summary in the same viewport as its A/B measures.
+   Categories get the remaining width; only their names wrap. */
+.contact-summary #gene-results table {width:100%;}
+.contact-summary #gene-results th, .contact-summary #gene-results td {text-align:left; vertical-align:top;}
+.contact-summary #gene-results :is(th,td):not(:last-child) {width:1%;}
+.contact-summary #gene-results .gene-categories {white-space:normal; overflow-wrap:anywhere;}
+.contact-summary .gene-categories a {display:inline;}
+.contact-summary .gene-categories details {display:inline;}
+.contact-summary .gene-categories summary {display:inline; white-space:nowrap; color:#1f587e; text-decoration:underline;}

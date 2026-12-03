@@ -22,5 +22,6 @@
 ^state_last_.*$
 ^tests/fixtures/(study|runtime)$
 ^tools/maintenance$
+^skills$
 ^CITATION\.cff$
 ^LICENSE$

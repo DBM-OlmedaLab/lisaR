@@ -68,9 +68,7 @@ lisa_scientific_report_read_tsv <- function(path) {
   if (!file.exists(path) || is.na(file.info(path)$size) || file.info(path)$size == 0) {
     return(data.frame())
   }
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "",
-                    comment.char = "", check.names = FALSE,
-                    stringsAsFactors = FALSE)
+  read_lisa_tsv(path)
 }
 
 lisa_scientific_report_sha256 <- lisa_sha256_file
@@ -87,7 +85,7 @@ lisa_scientific_report_classify <- function(role, artifact_type, path = "") {
   if (grepl("contrast.*painted|contrast_kegg_pathway_painter", role) || grepl("contrast.*painted", path)) return("contrast_kegg_painted_maps")
   if (grepl("contrast_dumbbell|dumbbell", role) || grepl("dumbbell", path)) return("category_shifts")
   if (grepl("gene_category_network", role) || grepl("gene_category_network", path)) return("gene_category_networks")
-  if (grepl("contrast_category_card", role) || grepl("contrast_category_card", path)) return("contrast_gene_cards")
+  if (grepl("contrast_category_card|contrast_gene_card", role) || grepl("contrast_category_card|contrast_gene_card", path)) return("contrast_gene_cards")
   if (grepl("paired_gene_heatmap", role) || grepl("paired_gene_heatmap", path)) return("paired_gene_heatmaps")
   if (grepl("gsea_category_pathways", role) || grepl("gsea_category_pathways", path)) return("lisa_category_gene_sets")
   if (grepl("gsea_lollipop|gsea_pathway_dotplot|ora_barplot", role) ||
@@ -162,6 +160,9 @@ lisa_scientific_report_expand_figure_aliases <- function(figures) {
       analysis <- sub(".*?/single_de/([^/]+).*", "\\1", role)
       if (!identical(analysis, role)) row$analysis_id <- analysis
       contrast <- sub(".*?/category_contrasts/(C[0-9]+).*", "\\1", role)
+      if (identical(contrast, role)) {
+        contrast <- sub(".*/gene_level/contrasts/([^/]+)/.*", "\\1", role)
+      }
       if (!identical(contrast, role)) row$contrast_id <- contrast
       rows[[k]] <- row
     }
@@ -673,15 +674,15 @@ build_lisa_scientific_report <- function(fixture_path, output_dir, title = NULL,
   lisa_scientific_report_write(file.path(output_dir, "index.html"), lisa_scientific_report_shell(title, study_label, "overview", overview, nav, depth = 0L))
 
   registry_out <- registry[, unique(c("table_id", "artifact_type", "role", "analysis_id", "contrast_id", "collection", "path", "output_path", "sha256")), drop = FALSE]
-  utils::write.table(registry_out, file.path(output_dir, "metadata", "registry.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-  utils::write.table(cards, file.path(output_dir, "metadata", "figure_cards.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-  utils::write.table(page_index, file.path(output_dir, "metadata", "page_index.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-  utils::write.table(collection_index, file.path(output_dir, "metadata", "collections.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-  utils::write.table(provenance, file.path(output_dir, "metadata", "source_provenance.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(registry_out), file.path(output_dir, "metadata", "registry.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(cards), file.path(output_dir, "metadata", "figure_cards.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(page_index), file.path(output_dir, "metadata", "page_index.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(collection_index), file.path(output_dir, "metadata", "collections.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(provenance), file.path(output_dir, "metadata", "source_provenance.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
   source_index <- registry_out[registry_out$artifact_type == "table",
     c("analysis_id", "contrast_id", "collection", "role", "output_path"), drop = FALSE]
   names(source_index) <- c("analysis_id", "contrast_id", "collection", "data_description", "file")
-  utils::write.table(source_index, file.path(output_dir, "source_data", "INDEX.tsv"),
+  utils::write.table(lisa_tsv_safe_fields(source_index), file.path(output_dir, "source_data", "INDEX.tsv"),
     sep = "\t", quote = FALSE, row.names = FALSE)
 
   # The downloads index lists canonical tables. Figure downloads stay beside
@@ -704,7 +705,7 @@ build_lisa_scientific_report <- function(fixture_path, output_dir, title = NULL,
     status = c("PASS", "PASS", "PASS", "PASS", "PENDING_FINAL", "PENDING_FINAL", "PENDING_FINAL", "PENDING_FINAL"),
     detail = c(sprintf("%d fixture entries verified", nrow(sums)), sprintf("%d artifacts copied", nrow(registry)),
       sprintf("%d cards have inline PNG/SVG/PDF preview", nrow(cards)), sprintf("%d cards have source TSV", nrow(cards)), rep("validated after final manifest", 4)), stringsAsFactors = FALSE)
-  utils::write.table(qc, file.path(output_dir, "metadata", "qc.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(qc), file.path(output_dir, "metadata", "qc.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
   # Only expose fields that help biological interpretation. Paths, fixture
   # identifiers and renderer controls remain available under metadata/.
   scientific_columns <- function(x, wanted) {
@@ -757,13 +758,13 @@ build_lisa_scientific_report <- function(fixture_path, output_dir, title = NULL,
   if (any(nchar(rel_files) > 120L) || any(nchar(basename(rel_files)) > 48L)) stop("LISA-REPORT-SCIENCE-014 Windows path budget exceeded.", call. = FALSE)
   if (any(file.info(file.path(output_dir, html))$size > 1024^2)) stop("LISA-REPORT-SCIENCE-015 HTML page budget exceeded.", call. = FALSE)
   qc$status[qc$check %in% c("clean_root", "offline_links", "path_budget", "html_budget")] <- "PASS"
-  utils::write.table(qc, file.path(output_dir, "metadata", "qc.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(qc), file.path(output_dir, "metadata", "qc.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
   rel_files <- sort(list.files(output_dir, recursive = TRUE, full.names = FALSE))
   rel_files <- rel_files[!rel_files %in% c("metadata/manifest.tsv", "metadata/SHA256SUMS")]
   manifest <- data.frame(path = rel_files,
     sha256 = vapply(file.path(output_dir, rel_files), lisa_scientific_report_sha256, character(1)),
     stringsAsFactors = FALSE)
-  utils::write.table(manifest, file.path(output_dir, "metadata", "manifest.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(lisa_tsv_safe_fields(manifest), file.path(output_dir, "metadata", "manifest.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
   sum_files <- c(rel_files, "metadata/manifest.tsv")
   sum_hashes <- c(manifest$sha256, lisa_scientific_report_sha256(file.path(output_dir, "metadata", "manifest.tsv")))
   writeLines(paste(sum_hashes, sum_files),

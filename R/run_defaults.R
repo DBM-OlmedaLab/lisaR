@@ -326,7 +326,8 @@ lisa_run_collect_de <- function(de, positive_direction, method, columns) {
 # ---------------------------------------------------------------------------
 
 lisa_run_collect_contrasts <- function(contrast, ids, contrast_label,
-                                       contrast_positive_direction) {
+                                       contrast_positive_direction,
+                                       contrast_direction = NULL) {
   if (is.null(contrast)) {
     if (!is.null(contrast_label) || !is.null(contrast_positive_direction)) {
       stop("LISA-RUN-ARGS-013 `contrast_label` and ",
@@ -334,6 +335,10 @@ lisa_run_collect_contrasts <- function(contrast, ids, contrast_label,
            "`contrast` as well.", call. = FALSE)
     }
     return(list())
+  }
+  if (!is.null(contrast_direction)) {
+    contrast_direction <- lisa_contrast_expected_direction(contrast_direction,
+                                                            missing_ok = FALSE)
   }
   pairs <- if (is.list(contrast) && !is.character(contrast) &&
                length(contrast) && is.list(contrast[[1L]])) {
@@ -382,7 +387,7 @@ lisa_run_collect_contrasts <- function(contrast, ids, contrast_label,
       stop("LISA-RUN-ARGS-015 a contrast needs two different analyses; got ",
            minuend, " twice.", call. = FALSE)
     }
-    list(
+    entry <- list(
       contrast_id = paste0(minuend, "_vs_", subtrahend),
       analysis_a = minuend,
       analysis_b = subtrahend,
@@ -402,6 +407,8 @@ lisa_run_collect_contrasts <- function(contrast, ids, contrast_label,
         lisa_run_text(wordings[[i]], "contrast_positive_direction")
       }
     )
+    entry$expected_direction <- contrast_direction
+    entry
   })
 }
 
@@ -744,7 +751,8 @@ lisa_run_from_simple_arguments <- function(de, output_dir, species,
                                            contrast_positive_direction,
                                            collections, flags, title, workers,
                                            dry_run, resources, pipeline,
-                                           report) {
+                                           report, gene_contacts = NULL,
+                                           contrast_direction = NULL) {
   lisa_require_optional("jsonlite", "writing the generated study configuration")
   if (is.null(output_dir)) {
     stop("LISA-RUN-ARGS-019 supply `output_dir`: one new directory that will ",
@@ -759,6 +767,18 @@ lisa_run_from_simple_arguments <- function(de, output_dir, species,
   }
   species <- lisa_run_text(species, "species")
   lisa_run_assert_no_format_conflict(flags, report)
+  if (!is.null(contrast_direction) && is.null(contrast)) {
+    stop("LISA-RUN-ARGS-013 `contrast_direction` describes a contrast; declare ",
+         "`contrast` as well.", call. = FALSE)
+  }
+  if (!is.null(gene_contacts)) {
+    if (is.logical(gene_contacts) && length(gene_contacts) == 1L) {
+      gene_contacts <- list(enabled = gene_contacts)
+    }
+    lisa_config_assert_object(gene_contacts, "gene_contacts")
+    if (!"enabled" %in% names(gene_contacts)) gene_contacts$enabled <- TRUE
+    lisa_gene_contacts_config(gene_contacts)
+  }
 
   # Step 1: resolve every scalar setting first. A mistyped flag, an unknown
   # resource selection or an impossible mode is reported as itself, before any
@@ -775,12 +795,14 @@ lisa_run_from_simple_arguments <- function(de, output_dir, species,
   declarations <- lisa_run_collect_de(de, positive_direction, method, columns)
   ids <- names(declarations)
   contrasts <- lisa_run_collect_contrasts(contrast, ids, contrast_label,
-                                          contrast_positive_direction)
+                                          contrast_positive_direction,
+                                          contrast_direction)
   relative_paths <- as.list(file.path("inputs", paste0(ids, "_de.tsv")))
   config <- lisa_run_build_config(
     declarations = declarations, relative_paths = relative_paths,
     species = species, contrasts = contrasts, settings = settings
   )
+  config$gene_contacts <- gene_contacts
 
   # Step 3: refuse an occupied destination before writing a single byte.
   destination <- lisa_managed_destination(output_dir, create_parent = TRUE)

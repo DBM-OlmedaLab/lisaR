@@ -195,7 +195,7 @@ lisa_export_html_links <- function(text) {
 }
 
 lisa_export_write_tsv <- function(x, path) {
-  utils::write.table(x, file = path, sep = "\t", quote = FALSE, row.names = FALSE,
+  utils::write.table(lisa_tsv_safe_fields(x), file = path, sep = "\t", quote = FALSE, row.names = FALSE,
     col.names = TRUE, na = "", fileEncoding = "UTF-8")
   invisible(path)
 }
@@ -239,11 +239,20 @@ lisa_export_write_tsv <- function(x, path) {
 #'   SHA-256 recorded in the run manifest before copying.
 #' @return Invisibly, a list with `report_dir`, `index`, `zip`, `files`,
 #'   `relocated`, `rewritten` and `max_path_used`.
-#' @examples
-#' \dontrun{
-#' export_lisa_report("results/my_run", "shared/my_run_export", name = "MyStudy_LISA")
-#' }
 #' @export
+#' @examples
+#' run_dir <- tempfile("lisa-report-")
+#' dir.create(run_dir)
+#' writeLines("<html><body>Synthetic report</body></html>",
+#'            file.path(run_dir, "report_index.html"))
+#' index <- file.path(run_dir, "report_index.html")
+#' manifest <- data.frame(
+#'   relative_path = "report_index.html", role = "report", bytes = file.size(index),
+#'   sha256 = digest::digest(file = index, algo = "sha256"), integrity = "sha256"
+#' )
+#' utils::write.table(manifest, file.path(run_dir, "shareable_report_manifest.tsv"),
+#'                    sep = "\t", quote = FALSE, row.names = FALSE)
+#' export_lisa_report(run_dir, tempfile("lisa-export-"), name = "Synthetic")
 export_lisa_report <- function(run_dir, destination, name = "LISA_report",
                                max_path = 120L, zip = TRUE,
                                verify_checksums = TRUE) {

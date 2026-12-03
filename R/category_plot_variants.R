@@ -169,7 +169,7 @@ lisa_nes_variant_object <- function(source, scope, labels, title, subtitle) {
     title = as.character(title), subtitle = as.character(subtitle), x_limits = c(-span, span),
     mean_definition = "Existing mean NES; significant unique classified member sets.",
     percentages = "Positive, negative and zero counts divided by significant finite-NES member count; absent members excluded.",
-    quantiles = "P25-P75: stats::quantile type 7, between-gene-set dispersion, not a confidence interval.",
+    quantiles = "P25-P75: middle half of gene-set NES values (stats::quantile type 7).",
     contrast_rule = "Separate A/B distributions; existing descriptive A-B delta is unchanged; no delta percentiles.",
     row_order = "Supplied canonical category-summary row order; identical in every variant.")
   structure(list(source = source, metadata = metadata), class = "lisa_category_nes_variants")
@@ -251,11 +251,11 @@ plot_lisa_category_nes_variant_legacy <- function(prepared, variant = "clean") {
   context <- visible[visible$n_genesets_significant == 0, , drop = FALSE]
   median_rows <- x[is.finite(x$median_NES) & x$n_genesets_significant > 0, , drop = FALSE]
   median_rows$direction_label <- lisa_nes_direction_label(median_rows)
-  caption <- if (variant == "clean") "Mean NES is a descriptive category summary, not a category significance test." else
+  caption <- if (variant == "clean") "Mean NES averages the NES values of the individually significant gene sets." else
     "Filled symbols: mean NES. Black diamonds: median. Pos/Neg: positive/negative NES. Percentages use significant finite-NES member sets; Agree: direction matches the mean's sign."
   if (variant == "dispersion") caption <- paste(caption,
-    "Thick segments: P25-P75 between-gene-set dispersion (type 7), not confidence intervals.")
-  if (paired) caption <- paste(caption, "A/B supports remain separate; hollow endpoints are nonsignificant contextual means.")
+    "Thick segments: P25-P75 spans the middle half of gene-set NES values (type 7).")
+  if (paired) caption <- paste(caption, "Read A and B separately. Hollow endpoints show the contextual mean NES for a side without individually significant gene sets.")
   p <- ggplot2::ggplot(x, ggplot2::aes(x = display_mean_NES, y = plot_y)) +
     ggplot2::geom_vline(xintercept = 0, color = "#a6afb8", linewidth = .35, linetype = "dashed")
   if (paired) {
@@ -418,12 +418,12 @@ plot_lisa_category_nes_variant <- function(prepared, variant = "clean") {
   } else placement <- ifelse(visible$display_mean_NES < 0, -1, 1)
   visible$label_x <- visible$display_mean_NES + placement * span * .018
   visible$label_hjust <- ifelse(placement < 0, 1, 0)
-  caption <- "Symbols: mean NES; size: significant gene sets. Category colours and supercategory bands follow the LISA map. Mean NES is descriptive, not a category significance test."
+  caption <- "Symbols: mean NES; size: significant gene sets. Category colours and supercategory bands follow the LISA map."
   if (variant != "clean") caption <- paste(caption,
     "Labels: percentage of significant finite-NES member sets agreeing with the mean's sign (n is that denominator).")
   if (variant %in% c("direction", "dispersion")) caption <- paste(caption, "Black diamonds: median NES.")
   if (variant == "dispersion") caption <- paste(caption,
-    "Thick segments: P25-P75 between-gene-set dispersion (type 7), not confidence intervals.")
+    "Thick segments: P25-P75 spans the middle half of gene-set NES values (type 7).")
   if (variant %in% c("direction", "dispersion") && identical(m$distribution_layout, "separate_lanes_v1"))
     caption <- paste(caption, if (variant == "dispersion") "Medians and intervals" else "Medians",
       if (paired) "sit above (A) and below (B) the category's mean/support row." else
@@ -591,7 +591,7 @@ render_lisa_category_nes_variants <- function(prepared, output_dir,
     value <- stored_source[[field]]
     stored_source[[field]] <- ifelse(is.na(value), "", formatC(value, format = "g", digits = 17))
   }
-  utils::write.table(stored_source, source_path, sep = "\t", row.names = FALSE,
+  utils::write.table(lisa_tsv_safe_fields(stored_source), source_path, sep = "\t", row.names = FALSE,
     quote = TRUE, na = "", fileEncoding = "UTF-8")
   rows <- lapply(variants, function(variant) {
     settings <- selected$metadata

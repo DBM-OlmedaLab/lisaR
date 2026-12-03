@@ -1,0 +1,266 @@
+---
+title: "Worked example: proteomics (CPTAC)"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{3. CPTAC}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+lisaR works on protein abundance as well as on RNA. This guide runs it on a
+proteomic study of clear cell renal cell carcinoma (ccRCC) from the Clinical
+Proteomic Tumor Analysis Consortium (CPTAC): Clark and colleagues measured
+the proteins of tumours and of the adjacent kidney tissue of the same
+patients ([Clark et al., Cell 2019](https://doi.org/10.1016/j.cell.2019.10.007);
+data in the [Proteomic Data Commons, PDC000127](https://pdc.cancer.gov/pdc/study/PDC000127)).
+
+The example compares each tumour with the adjacent tissue of the same
+patient. Here, adjacent tissue means non-tumour kidney tissue taken next to
+the tumour, not kidney from a healthy donor.
+
+As in the [Riaz example](riaz-example.html), you do not repeat the
+differential analysis. lisaR downloads a table that was prepared for this
+example and starts from it.
+
+## What you need
+
+- lisaR installed, as in [Get started](get-started.html), and the gene-set
+  memberships prepared, as in
+  [Analyse your own results](your-own-results.html#prepare-the-gene-set-memberships-once-per-computer).
+- An internet connection: the example data are less than 1 MB.
+- About 300 MB of free disc space for the report.
+- About 10 minutes.
+
+## What was prepared before lisaR
+
+```{r coverage-figure, echo=FALSE, out.width="100%", fig.alt="Diagram: 80 matched pairs of tumour and adjacent tissue, 160 samples, lead to a table of 6,482 gene rows, which lisaR analyses as one comparison in four collections.", fig.cap="From the samples to the table that lisaR reads. The protein-to-gene mapping, the filtering and the paired model were done before lisaR."}
+knitr::include_graphics("figures/cptac-example-coverage.png")
+```
+
+The example uses 80 patients with both a tumour sample and an adjacent-tissue
+sample, 160 samples in total. Before lisaR, the protein measurements were
+mapped to genes and filtered, and limma compared each tumour with the
+adjacent tissue of the same patient. The result is one table with one row
+for each of 6,482 genes. Among its columns are:
+
+| Column | What it is |
+|---|---|
+| `gene_symbol` | The gene symbol. |
+| `tumor_minus_nat` | The difference in abundance, tumour minus adjacent tissue: positive values mean higher in the tumour. |
+| `t` | The moderated t statistic of limma, with the same sign as the difference. lisaR uses it to put the genes in order. |
+| `p_value` | The P value. |
+| `fdr_bh_all_genes` | The adjusted P value. |
+
+Each gene appears once, and every gene has a value for the difference, the
+statistic and both P values. The table does not say how many proteins were measured before mapping and
+filtering, so it cannot give the percentage of proteins that reached the
+table. Tumour and adjacent tissue also differ in the cells they contain;
+this table does not separate that from changes within cells.
+
+## Download the example data
+
+```{r install-bundle, eval=FALSE}
+library(lisaR)
+cptac <- install_lisa_example_bundle(
+  "cptac-ccrcc",
+  destination = "C:/lisa/cptac-data"
+)
+```
+
+On a Mac or on Linux, replace `C:/lisa` with `~/lisa`, here and in the
+commands below.
+
+lisaR downloads the prepared data from the public
+[lisaR example-data releases](https://github.com/DBM-OlmedaLab/lisaR-example-data/releases),
+checks every file and puts them in the new folder `C:/lisa/cptac-data`:
+the table, in `de`, and five record files, in `audit`, which are described
+[at the end of this guide](#what-the-five-record-files-contain). It will not
+write into a folder that already exists. The download took less than a
+second on the computer used to test this guide.
+
+## Prepare the study folder
+
+A script installed with lisaR writes the study file for this example and
+checks it:
+
+```{r prepare-project, eval=FALSE}
+project <- "C:/lisa/cptac"
+Sys.setenv(
+  LISAR_CPTAC_CCRCC_BUNDLE = "C:/lisa/cptac-data",
+  LISAR_CPTAC_CCRCC_PROJECT_DIR = project,
+  LISAR_CPTAC_CCRCC_PREPARE_ONLY = "1"
+)
+script <- system.file("examples", "cptac-ccrcc",
+                      "prepare_and_run_cptac_ccrcc.R", package = "lisaR")
+rscript <- file.path(R.home("bin"), "Rscript")
+system2(rscript, c("--vanilla", shQuote(script)))
+Sys.unsetenv("LISAR_CPTAC_CCRCC_PREPARE_ONLY")
+```
+
+What each part does:
+
+- `Sys.setenv()` tells the script where the downloaded data are and which new
+  folder to create. `LISAR_CPTAC_CCRCC_PREPARE_ONLY = "1"` asks it to prepare
+  the folder and stop before the analysis, so that you start the analysis
+  yourself in the next step.
+- `system2(rscript, ...)` runs the script in a separate R process.
+
+The script copies the table and the record files into `C:/lisa/cptac`,
+writes the study file `study.yml` and checks it. It took 18 seconds on the
+computer used to test this guide. Near the end it prints:
+
+```
+CPTAC_CCRCC_LOCAL_ROUTE=PREPARE_ONLY_PASS
+```
+
+The lines after it give the folder, the study file and, after
+`NEXT_RUN_COMMAND=`, the next step as a terminal command. In R, use the
+command below instead.
+
+The study file describes one comparison, `cptac_ccrcc_tumor_minus_nat`,
+with the four collections of gene sets and one worker. It uses the
+`global proteomic` profile: lisaR warns if the table has fewer than 1,500
+usable genes, and gives a stronger warning below 500. These thresholds are
+warnings for a whole-proteome table, not limits proven to be sufficient; a
+targeted panel of a few hundred proteins needs its own judgement.
+
+## Run the analysis
+
+```{r run, eval=FALSE}
+result <- run_lisa(file.path(project, "study.yml"))
+result$gate
+browseURL(file.path(result$output_dir, "report_index.html"))
+```
+
+R prints the same progress lines as in [Get started](get-started.html). The
+study file asks for one worker, the same on every computer. On the Linux
+computer used to test this guide, the run took 7 minutes and the report
+folder about 290 MB. When it finishes, `result$gate` prints:
+
+```
+[1] "PASS"
+```
+
+The report is in `C:/lisa/cptac/out`. It has one analysis and no comparison
+between analyses. That is a choice for this example: a proteomic study with
+two comparisons can set them side by side as in the Riaz example.
+
+## Read the report
+
+Positive NES values point to genes whose proteins are more abundant in the
+tumour than in the adjacent tissue.
+
+```{r category-figure, echo=FALSE, out.width="100%", fig.alt="Category significance view for CPTAC ccRCC, tumour minus adjacent tissue, in GOBP-C2: stars for the adjusted category P value on the left and mean NES dots on the right, with Mitochondria, OXPHOS and ETC far to the left and the immune categories to the right.", fig.cap="CPTAC ccRCC, tumour minus adjacent tissue, `GOBP-C2`. Stars mark each category's adjusted P value. Dots show the mean NES of the category's significant gene sets; positive values point to proteins that are more abundant in the tumour."}
+knitr::include_graphics("figures/cptac-example-category.png")
+```
+
+Two categories at opposite ends of the plot, with numbers from their
+category evidence pages:
+
+- **Mitochondria, OXPHOS and ETC** has `****` and a mean NES of -2.44.
+  All 80 of its significant gene sets have a negative NES: the proteins of
+  these sets are mostly less abundant in the tumour. d/N is 44/95.
+- **Immune core** has `****` and a mean NES of 2.05. All 104 of its
+  significant gene sets have a positive NES. d/N is 43/110.
+
+Some categories have a dot but no star, for example
+**Growth factor and RTK pathways**. The dot alone is not evidence at the
+level of the category.
+
+The **View** menu of this report has two views, **Category significance**
+and **Clean**, because the study file asks only for those. A report made
+from your own table, as in [Analyse your own results](your-own-results.html),
+also has the **Percentages**, **Mean + median** and **Percentiles** views.
+
+The stars depend on the GSEA P values of the gene sets, which can
+overestimate significance because genes are not independent of one another.
+[Read, explore and share a report](read-explore-share.html) explains the
+views of the plot and the category evidence pages.
+
+## Analyse your own proteomic results
+
+For a table of your own, use `run_lisa()` as in
+[Analyse your own results](your-own-results.html), with two changes: name
+each column, because a proteomic table rarely uses the column names of
+DESeq2 or limma, and set the `global proteomic` profile. With the columns of
+this example, whose statistic comes from limma:
+
+```{r own-proteomic, eval=FALSE}
+de_table <- read.delim("C:/lisa/cptac-data/de/de_primary_conservative_80pairs.tsv")
+
+result <- run_lisa(
+  de = list(tumour_vs_adjacent = de_table),
+  output_dir = "C:/lisa/my-proteomics-report",
+  species = "Homo sapiens",
+  method = "limma",
+  columns = list(symbol = "gene_symbol", rank = "t",
+                 logfc = "tumor_minus_nat", pvalue = "p_value",
+                 padj = "fdr_bh_all_genes"),
+  positive_direction = "Higher in tumour than in adjacent tissue",
+  pipeline = list(profile = "global proteomic")
+)
+```
+
+Before you run it, check two things that a proteomic table can hide:
+
+- **One row per gene.** If several proteins or isoforms map to the same gene,
+  the table must keep one of them, chosen before lisaR. lisaR stops if a gene
+  symbol appears twice; it does not average rows.
+- **What was measured.** Keep, with the table, the number of proteins
+  measured, the number left after mapping to genes and filtering, how
+  duplicates were resolved and how missing values were handled. lisaR
+  cannot recover these numbers from the table.
+
+## Rebuild the table from the original study
+
+The prepared table saves you from repeating the protein analysis. lisaR does
+not include a route from the raw mass spectra. To repeat the analysis, start
+from a processed abundance table and the sample information of the study in
+the [Proteomic Data Commons](https://pdc.cancer.gov/pdc/study/PDC000127),
+under its access conditions. Select the 80 pairs, fit the paired limma model,
+and record how proteins were mapped to genes, how genes with several
+proteins and missing values were handled and what was filtered, before you
+export the complete table.
+
+## What the five record files contain
+
+The `audit` folder of the example data holds five tables that document the
+input:
+
+| File | What it records |
+|---|---|
+| `paired_design_samples.tsv` | The tumour sample and the adjacent-tissue sample of each of the 80 patients in the paired design. |
+| `pairs_80_source_validated.tsv` | The list of the 80 pairs. |
+| `checks_primary_conservative_80pairs.tsv` | The checks on the table: 6,482 genes, each gene identifier once, and a value for every gene in every required column. |
+| `data_quality_summary.tsv` | Counts of genes, duplicated or missing identifiers, missing values and positive or negative differences, for this table and for two alternative versions prepared as sensitivity checks (6,719 and 7,937 genes). |
+| `input_manifest.tsv` | The files the table was made from, with their sizes and checksums. The original abundance table of the study is listed here but not included. |
+
+They identify the input of this example. They do not replace the access
+conditions of the original data, the clinical information or an independent
+reanalysis of the proteomics.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `LISA-EXAMPLE-032 example distribution download failed` | Check your internet connection and run `install_lisa_example_bundle()` again; nothing has been changed. |
+| `LISA-EXAMPLE-030 destination already exists` | The example data are already in that folder; use `"C:/lisa/cptac-data"` in the next step, or choose a new folder. |
+| `system2()` returns a number other than 0 | Read the lines printed above it; the script states which check failed. Check also that the gene-set memberships have been prepared. |
+| `LISA-RUN-DEST-001 output_dir must be a new directory` | The report folder already exists. Choose a new name for `output_dir`. |
+| R stops with any other message | Keep the full message and the folder, then follow [Troubleshooting](troubleshooting.html). |
+
+## Where to go next
+
+- [Read, explore and share a report](read-explore-share.html). The category
+  evidence pages, new figures from a saved report and the portable copy for
+  colleagues.
+- [Analyse your own results](your-own-results.html). Preparing and checking
+  a results table of your own.
+- [Worked example: melanoma RNA-seq (Riaz)](riaz-example.html). Two
+  comparisons and the difference between them.

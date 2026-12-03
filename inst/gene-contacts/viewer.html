@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LISA · Gene contacts</title>
+  <link rel="icon" href="assets/lisa-mark.svg">
+  <link rel="stylesheet" href="assets/lisa_shell.css">
+  <link rel="stylesheet" href="assets/lisa_pastel.css">
+  <link rel="stylesheet" href="assets/viewer.css">
+</head>
+<body class="lisa-shell-page contact-viewer" data-style-scope="analysis">
+<header class="lisa-shared-shell">
+  <div class="contact-bar">
+    <img src="assets/lisa-mark.svg" alt="LISA" width="37" height="38">
+    <div><h1>Gene contacts</h1><div class="muted">
+<!-- SCOPE -->
+    </div></div>
+    <label for="direction">Enrichment direction
+      <select id="direction"><option value="positive">Positive NES</option><option value="negative">Negative NES</option></select>
+    </label>
+  </div>
+  <nav class="view-nav" aria-label="Views">
+    <button type="button" data-view="genes" aria-current="page">Genes</button>
+    <button type="button" data-view="matrix">Category matrix</button>
+  </nav>
+</header>
+<main>
+  <section class="methods" aria-label="Interpretation, settings and downloads">
+    <p>Contacts are genes shared by the leading edges of enriched gene sets.</p>
+    <div class="settings"><strong>Settings</strong>
+    <dl class="parameters">
+<!-- PARAMETERS -->
+    </dl></div>
+    <div class="downloads"><strong>Complete tables</strong>
+<!-- TABLES -->
+    </div>
+    <details class="figures"><summary>Static figures</summary><div class="downloads">
+<!-- FIGURES -->
+    </div></details>
+  </section>
+
+  <noscript><p>JavaScript is required for the interactive views. The complete tables and figures above still work offline.</p></noscript>
+  <section id="view-genes" class="panel" aria-labelledby="genes-title">
+    <h2 id="genes-title">Which genes recur? <span data-help="genes"></span></h2>
+    <form id="search" class="search">
+      <label for="query">Exact gene symbol</label>
+      <input id="query" type="search" placeholder="e.g. IFNG" autocomplete="off">
+      <button type="submit">Find gene</button>
+    </form>
+    <div id="suggestions" aria-label="Prefix suggestions"></div>
+    <p id="search-status" class="muted" role="status"></p>
+    <div id="gene-detail" hidden></div>
+    <p class="muted">Module counts include singleton modules. Contacts count category pairs supported by distinct sets in the all-genes view.</p>
+    <label for="gene-order">Gene order</label>
+    <select id="gene-order">
+      <option value="recurrence">Recurrence</option>
+      <option value="specificity">Specificity (at least 3 sets and 1 between-set contact)</option>
+    </select>
+    <span data-help="ordering"></span>
+    <button type="button" class="download-data" id="download-genes">Download data (TSV)</button>
+    <div id="gene-table" class="table-wrap"></div>
+    <div class="pager">
+      <button type="button" id="previous">Previous</button><span id="page" role="status"></span>
+      <button type="button" id="next">Next</button>
+    </div>
+  </section>
+
+  <section id="view-matrix" class="panel" aria-labelledby="matrix-title" hidden>
+    <h2 id="matrix-title">Category contact matrix <span data-help="matrix"></span></h2>
+    <div class="controls">
+      <label>Genes <select id="matrix-view"><option value="0">All leading-edge genes</option><option value="1">Module core only</option></select></label>
+      <label>Order <select id="matrix-order"><option value="similarity">Similarity</option><option value="supercategory">Supercategory</option></select></label>
+    </div>
+    <button type="button" class="download-data" id="download-matrix">Download data (TSV)</button>
+    <p id="matrix-caption" class="muted"></p>
+    <div id="matrix-legend"></div>
+    <div id="heatmap" class="table-wrap"></div>
+    <div id="cell-detail" hidden></div>
+  </section>
+
+  <dialog id="contact-help" aria-labelledby="contact-help-title">
+    <h2 id="contact-help-title"></h2>
+    <div id="contact-help-text"></div>
+    <form method="dialog"><button autofocus>Close</button></form>
+  </dialog>
+</main>
+<!-- DATA -->
+<script src="assets/data.js" defer></script>
+<script src="assets/viewer.js" defer></script>
+</body>
+</html>

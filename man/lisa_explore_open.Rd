@@ -13,10 +13,10 @@ lisa_explore_open(run_dir, extension_root = NULL)
 \description{Opens a saved STANDARD run read-only and prepares a separate writable
 workspace outside it. The source run is never written to.}
 \examples{
-# Opening a workspace requires a completed run; the sample project is
-# offline, so the prerequisite run is kept interactive.
-if (interactive()) {
-ws <- lisa_explore_open(run_dir)
+# A tiny saved-run skeleton, with no analyses or queued figures.
+run_dir <- tempfile("lisa-empty-run-")
+dir.create(run_dir)
+writeLines("path\tsha256", file.path(run_dir, "run_manifest.tsv"))
+ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
 ws$root
-}
 }

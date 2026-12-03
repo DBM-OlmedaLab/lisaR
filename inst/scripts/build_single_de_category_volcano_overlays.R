@@ -80,7 +80,7 @@ paths_for <- function(project_dir, analysis_id, universe) {
     gsea_summary = if (length(summary_candidates) == 1) summary_candidates[[1]] else "",
     evidence = file.path(gene_dir, paste0(prefix, "_gene_category_contributions.tsv")),
     summary = file.path(gene_dir, paste0(prefix, "_category_gene_support_summary.tsv")),
-    volcano_dir = file.path(gene_dir, "category_volcano_overlays"),
+    volcano_dir = lisaR:::lisa_full_family_dir(project_dir, file.path(gene_dir, "category_volcano_overlays"), "v"),
     prefix = prefix
   )
 }

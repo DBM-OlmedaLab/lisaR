@@ -19,7 +19,9 @@ not send your data to a cloud-hosted LLM.
 
 ## Latest release
 
-[lisaR 1.0.4](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.0.4): bug fixes.
+[lisaR 1.1.0](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.1.0): gene contacts, which show
+the genes that hold related gene sets together and connect categories, and
+joint modules for contrasts. See [NEWS](NEWS.md).
 
 ## Install lisaR
 
@@ -28,7 +30,7 @@ You need **R 4.1 or later**. Run this in R or RStudio:
 ```r
 install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgsea", update = FALSE, ask = FALSE)
-remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.0.3", upgrade = "never",
+remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.0", upgrade = "never",
                         build_vignettes = FALSE)
 ```
 
@@ -44,7 +46,7 @@ It uses DE results prepared from that study; it does not fit DESeq2 again.
 
 Use a short writable root and new `riaz-data` and `riaz-on` directories.
 The resource preparation records acceptance of the
-[resource terms](https://olmedalab.org/lisaR/reader/resources-and-provenance.html?lang=en).
+[resource terms](https://olmedalab.org/lisaR/reader/dictionaries.html?lang=en).
 This is a real-data run: enrichment and figure generation can take time.
 
 <!-- BEGIN RIAZ ON EXAMPLE -->
@@ -90,8 +92,8 @@ its member gene sets. Positive NES values point towards responders.
 The example below shows category mean NES, a descriptive summary rather than
 a category significance test.
 
-<a href="vignettes/figures/riaz-category.png">
-  <img src="vignettes/figures/riaz-category.png" width="1200" alt="Riaz ON example: GOBP-C2 categories arranged by biological theme, with mean NES on the horizontal axis and point size showing the number of significant member gene sets.">
+<a href="vignettes/figures/read-explore-share-percentages.png">
+  <img src="vignettes/figures/read-explore-share-percentages.png" width="1200" alt="Riaz ON example: GOBP-C2 categories with mean NES and percentages showing the direction of significant member gene sets.">
 </a>
 
 The report includes PNG and SVG figures, source tables and R recipes.
@@ -114,9 +116,19 @@ some of its file paths are too long for Windows.
 
 ## Continue with your own data
 
-**[Follow the documentation](https://olmedalab.org/lisaR/reader/documentation.html?lang=en)**:
-install, run Riaz ON, use your own DE and read the report.
-Advanced methods and configuration are available separately from that route.
+1. [Get started](https://olmedalab.org/lisaR/reader/get-started.html?lang=en)
+2. [Riaz](https://olmedalab.org/lisaR/reader/riaz-example.html?lang=en)
+3. [CPTAC](https://olmedalab.org/lisaR/reader/cptac-example.html?lang=en)
+4. [Your own results](https://olmedalab.org/lisaR/reader/your-own-results.html?lang=en)
+5. [Read, explore and share](https://olmedalab.org/lisaR/reader/read-explore-share.html?lang=en)
+6. [How lisaR summarises categories](https://olmedalab.org/lisaR/reader/how-lisar-summarises.html?lang=en)
+7. [Dictionaries](https://olmedalab.org/lisaR/reader/dictionaries.html?lang=en)
+8. [Troubleshooting](https://olmedalab.org/lisaR/reader/troubleshooting.html?lang=en)
+9. [Licence and citation](https://olmedalab.org/lisaR/reader/licence-citation.html?lang=en)
+
+If you work with a coding assistant that reads `SKILL.md` files, the
+[lisa-r-analysis skill](skills/lisa-r-analysis/SKILL.md) tells it how to
+install this release, run an analysis and check the report.
 
 ## Licence and citation
 
@@ -124,5 +136,5 @@ lisaR is free software under **GPL-3.0-or-later**, authored by David Olmeda
 Casadomé. Copyright: Agencia Estatal Consejo Superior de Investigaciones
 Científicas (CSIC). External resources retain their own terms.
 
-[Licence and citation](https://olmedalab.org/lisaR/reader/licence-and-citation.html?lang=en) ·
+[Licence and citation](https://olmedalab.org/lisaR/reader/licence-citation.html?lang=en) ·
 [Report an issue](https://github.com/DBM-OlmedaLab/lisaR/issues)

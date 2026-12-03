@@ -45,12 +45,26 @@ row. A valid bundle may combine \code{all} resources with at most one exact
 modality.
 }
 \examples{
-\dontrun{
-validate_lisa_custom_resources(
-  dictionary_resource = "lab_dictionary@1.0.0",
-  category_map_resource = "lab_category_map@1.0.0",
-  term2gene_resource = "lab_term2gene@1.0.0",
-  species = "Homo sapiens"
-)
-}
+local({
+  cache <- tempfile("lisa-custom-cache-")
+  old <- options(lisaR.dictionary_cache_root = cache)
+  on.exit(options(old))
+  root <- system.file("extdata", "custom-resources", package = "lisaR")
+  manifest <- utils::read.delim(file.path(root, "EXAMPLE_RESOURCE_MANIFEST.tsv"))
+  for (i in seq_len(nrow(manifest))) {
+    row <- manifest[i, ]
+    install_lisa_resource(
+      file.path(root, row$artifact), logical_id = paste0("local_", row$logical_id),
+      version = row$version, species = row$species, modality = row$modality,
+      schema = row$schema, approved_origin = row$approved_origin,
+      expected_sha256 = row$sha256, cache_root = cache
+    )
+  }
+  validate_lisa_custom_resources(
+    dictionary_resource = "local_lisa_dictionary_custom_example@1.0.0",
+    category_map_resource = "local_lisa_example_custom_category_map@1.0.0",
+    term2gene_resource = "local_lisa_example_custom_term2gene@1.0.0",
+    species = "Homo sapiens"
+  )
+})
 }

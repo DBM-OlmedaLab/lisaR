@@ -203,8 +203,8 @@ lisa_plot_category_inference_v1 <- function(source) {
       subtitle = "* Significant category: adjusted P <= 0.05. Unmarked categories remain visible.",
       x = "Left: minimum percentage (%)     |     Right: normalised enrichment score (NES)", y = NULL, color = NULL,
       caption = paste0("Left: at least the indicated number of analysed sets is enriched (simultaneous 95% confidence).\n",
-        "The remainder is uncertain, not proven unenriched. A star does not imply that all members change together or in one direction.\n",
-        "Gene sets may overlap; counts are not independent biological mechanisms. Full coverage and exact results are in the table.")) +
+        "A star marks category significance. Read direction from the individual NES dots on the right.\n",
+        "A gene set can appear in more than one category. See the complete table for coverage and exact results.")) +
     ggplot2::theme_minimal(base_size = 10) +
     ggplot2::theme(legend.position = "bottom", panel.grid.minor = ggplot2::element_blank(),
       panel.grid.major.y = ggplot2::element_line(color = "#e8ebef"),
@@ -248,7 +248,7 @@ lisa_plot_category_inference <- function(source) {
       caption = paste0("Stars: * P \u2264 0.05; ** P \u2264 0.01; *** P \u2264 0.001; **** P \u2264 0.0001 (adjusted category P). Blank: not significant or not evaluable.\n",
         "Robust Hommel multiple-testing correction; a significant category has evidence for at least one enriched set.\n",
         "Minimum supported enrichment d/N, with 95% simultaneous confidence, is in Category evidence.\n",
-        "Gene sets may overlap: neither independent mechanisms nor additive category counts. Check coverage in the complete table.")) +
+        "A gene set can appear in more than one category. See the complete table for coverage.")) +
     ggplot2::theme_minimal(base_size = 10) +
     ggplot2::theme(legend.position = "bottom", panel.grid.minor = ggplot2::element_blank(),
       strip.text = ggplot2::element_text(face = "bold", size = 9), axis.text.y = ggplot2::element_text(size = 9),

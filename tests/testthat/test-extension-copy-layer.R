@@ -101,12 +101,12 @@ test_that("saved evidence references canonical artifacts with intact manifest an
   #
   # `--vanilla` implies `--no-environ`, which stops R reading .Renviron files; it
   # does not stop R honouring an R_LIBS that is already in the child's
-  # environment, which is what `env =` sets here.
-  cold <- system2(file.path(R.home("bin"), "Rscript"), c("--vanilla",
+  # environment, exported portably around the child call.
+  cold <- lisaR:::lisa_with_child_environment(
+    c(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep)), system2(file.path(R.home("bin"), "Rscript"), c("--vanilla",
     file.path(dirname(page), utils::URLdecode(recipe_asset$href)),
     file.path(dirname(page), utils::URLdecode(source_asset$href)), cold_output),
-    env = paste0("R_LIBS=", paste(.libPaths(), collapse = .Platform$path.sep)),
-    stdout = TRUE, stderr = TRUE)
+    stdout = TRUE, stderr = TRUE))
   expect_identical(attr(cold, "status"), NULL, info = paste(cold, collapse = "\n"))
   expect_true(file.exists(cold_output) && file.info(cold_output)$size > 0)
 

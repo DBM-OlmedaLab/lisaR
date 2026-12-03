@@ -6,7 +6,8 @@
   contrast = NULL, contrast_label = NULL, contrast_positive_direction = NULL,
   collections = NULL, mode = NULL, png = NULL, svg = NULL, pdf = NULL,
   tables = NULL, recipes = NULL, title = NULL, workers = NULL,
-  dry_run = NULL, resources = NULL, pipeline = NULL, report = NULL)}
+  dry_run = NULL, resources = NULL, pipeline = NULL, report = NULL,
+  gene_contacts = NULL, contrast_direction = NULL)}
 \arguments{
 \item{config}{A YAML/JSON configuration path or equivalent named R list. Leave it \code{NULL} to use the simple arguments below.}
 \item{...}{Must be empty. It is present so that every simple argument is supplied by name and a second positional argument can never be taken for one of them. An unknown name is an error, never an ignored option.}
@@ -17,7 +18,18 @@
 \item{method}{Declared table convention: \code{"DESeq2"}, \code{"edgeR"} or \code{"limma"}, or a named list per analysis. This is a caller declaration, not verification of the producing software.}
 \item{columns}{Named mapping of \code{symbol}, \code{logfc}, \code{rank}, \code{pvalue} and \code{padj} to source columns, or a named list of such mappings per analysis. Passed unchanged to \code{\link{prepare_lisa_de_input}}. An edgeR result requires an explicit signed \code{rank}: \code{F} and \code{LR} are unsigned and are never signed for you.}
 \item{contrast}{Two analysis identifiers, minuend first: \code{c("ON", "PRE")} means \emph{ON minus PRE}. The roles may also be named, as \code{c(minuend = "ON", subtrahend = "PRE")}. A list of such pairs declares several contrasts. The orientation is never taken from the order of \code{de}.}
-\item{contrast_label, contrast_positive_direction}{Optional wording for the contrast. The default restates the declared orientation and claims no statistical significance for any category.}
+\item{contrast_label, contrast_positive_direction}{Optional wording for the contrast. In a study configuration, each item in \code{contrasts} may also set
+\code{expected_direction} to \code{"all"} (default), \code{"same"}, or \code{"opposite"} to choose
+the initial direction view of the joint module cards and the contrast gene
+table. This option does not change the analysis. The default wording restates the declared orientation and claims no statistical significance for any category.}
+\item{gene_contacts}{\code{TRUE} to build gene contacts, \code{FALSE} to leave them off
+(the default), or a named list of options from the
+\link[=lisa_configuration]{gene contacts configuration block}. A list enables
+gene contacts unless it sets \code{enabled = FALSE}.}
+
+\item{contrast_direction}{Initial direction view for the joint module cards
+and contrast gene table: \code{"all"} (default), \code{"same"} or \code{"opposite"}.
+Requires \code{contrast} and applies to every contrast declared there.}
 \item{collections}{Gene-set collections to analyse. Defaults to the registered analysis collections.}
 \item{mode}{\code{"standard"} (default) or \code{"full"}. \code{"full"} writes one report in the same \code{output_dir}: the standard report plus every applicable FULL figure, rendered from the run's own saved results inside the same run (under \verb{artifacts/}) without recomputing enrichment, and sealed by the same run manifest. If a FULL product fails, the run fails. It can create thousands of files.}
 \item{png, svg, pdf}{Figure formats. In this form PNG and SVG default to \code{TRUE} and PDF to \code{FALSE}. A configuration file keeps its own documented defaults, which are unchanged.}
@@ -25,7 +37,7 @@
 \item{recipes}{Whether to export the figure reproduction recipes. \code{TRUE} by default here.}
 \item{title}{Optional report title.}
 \item{workers}{Worker processes for the pipeline.}
-\item{dry_run}{Whether to plan the run instead of computing it. A dry run writes the output plan, performs no enrichment and promises no report.}
+\item{dry_run}{Whether to plan the run instead of computing it. A dry run writes the output plan, performs no enrichment and promises no report. In the simple form with \code{de}, the default \code{NULL} runs the analysis. A configuration file or list decides through \code{pipeline.dry_run}, which is \code{TRUE} when the key is omitted.}
 \item{resources}{Optional resource selection. \code{"core"} or \code{"expanded"} chooses the dictionary tier; a named list with any of \code{dictionary}, \code{term2gene} and \code{category_map} names registered resources explicitly. Omitted, the registered defaults for the declared species are resolved internally and you name nothing.}
 \item{pipeline, report}{Named lists of advanced overrides merged over the defaults of this form before validation. Explicit values win, including \code{report = list(formats = list(svg = FALSE))}. Supplying the same setting both directly and here is refused, even when the values agree.}
 }
@@ -56,33 +68,18 @@ written, nothing needs rebuilding: rerun the saved configuration with
 \code{run_lisa(config = file.path(output_dir, "study.json"))}.
 }
 \examples{
-project <- lisa_init_project(tempfile("lisa-plan-project-"))
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
 config <- file.path(project, "study.yml")
-plan <- yaml::read_yaml(config)
-plan$pipeline$output_dir <- "results/example"
-plan$pipeline$dry_run <- TRUE
-plan$pipeline$sufficiency_action <- "ignore_with_reason"
-plan$pipeline$sufficiency_ignore_reason <- "Synthetic sample fixture."
-yaml::write_yaml(plan, config)
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+cfg$single_de <- cfg$single_de[1]
+cfg$contrasts <- NULL
+yaml::write_yaml(cfg, config)
 result <- run_lisa(config)
 result$gate
-
-# The simple form. Running it needs the installed semantic resources, so the
-# call itself stays interactive.
-results <- data.frame(
-  symbol = c("GENE01", "GENE02", "GENE03"),
-  log2FoldChange = c(1.2, -0.8, 0.2),
-  stat = c(4.1, -2.6, 0.5),
-  pvalue = c(1e-4, 0.01, 0.6),
-  padj = c(1e-3, 0.04, 0.8)
-)
-if (interactive()) {
-  run <- run_lisa(
-    de = results,
-    output_dir = tempfile("lisa-study-"),
-    species = "Homo sapiens",
-    positive_direction = "higher in treated than in control"
-  )
-  run$reports
 }
 }

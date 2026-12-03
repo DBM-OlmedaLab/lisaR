@@ -99,13 +99,20 @@ lisa_contrast_navigation_links <- function(navigation, evidence_base) {
 }
 
 render_lisa_contrast_navigation <- function(navigation, output_dir, evidence_base = NULL,
-                                            download_policy = NULL) {
+                                            download_policy = NULL, supercategory_cards = character()) {
   if (!inherits(navigation, "lisa_contrast_navigation")) stop("Expected lisa_contrast_navigation object.", call. = FALSE)
   m <- navigation$metadata
   if (is.null(evidence_base)) evidence_base <- paste0("../../../contrast_evidence/",
     utils::URLencode(m$scope, reserved = TRUE), "/", utils::URLencode(m$collection, reserved = TRUE), "/index.html")
   source <- navigation$categories
   source$evidence_url <- lisa_contrast_navigation_links(navigation, evidence_base)
+  if (length(supercategory_cards)) {
+    linked <- source$macrogroup_id %in% supercategory_cards
+    source$supercategory_url <- rep("", nrow(source))
+    source$supercategory_url[linked] <- paste0(evidence_base, "#supercategory=",
+      vapply(as.character(source$macrogroup_id[linked]), utils::URLencode, character(1L),
+        reserved = TRUE, repeated = TRUE), recycle0 = TRUE)
+  }
   source$contrast_id <- rep(m$contrast_id, nrow(source)); source$collection <- rep(m$collection, nrow(source))
   source$tier <- rep(m$tier, nrow(source)); source$gsea_padj_cutoff <- rep(m$gsea_padj_cutoff, nrow(source))
   title <- paste0("Category profiles \u00b7 ", m$label)

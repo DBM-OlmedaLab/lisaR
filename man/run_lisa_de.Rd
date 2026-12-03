@@ -50,9 +50,11 @@ size accepted when \code{trusted_rds = TRUE}. It is a diagnostic limit, not a
 sandbox or a hard memory-safety boundary for hostile or extremely compressed
 RDS files. Because it follows \code{...}, it must be named explicitly.}
 }
-\value{A list containing \code{comparison_name}, \code{output_dir}, ranking
-QC, GSEA and ORA tables, category summaries, and trusted-input receipt details
-when applicable.}
+\value{With one collection in \code{universes}, a list containing
+\code{comparison_name}, \code{output_dir}, ranking QC, GSEA and ORA tables,
+category summaries, and trusted-input receipt details when applicable. With
+several collections, as by default, a named list with one such list per
+collection, each written to its own \code{collection_<name>} subfolder.}
 \description{Runs enrichment and semantic category analysis for one differential-expression result.}
 \details{
 Every accepted RDS produces a portable
@@ -64,9 +66,7 @@ package versions. Absolute source paths are omitted from the receipt.
 }
 \examples{
 # The installed sample data make this complete example offline. The
-# calculation is left for an interactive session because it creates a full
-# set of scientific tables and figures.
-if (interactive()) {
+# calculation uses only the bundled synthetic resources.
   de_path <- system.file(
     "examples", "quick-start", "data", "de_a.tsv",
     package = "lisaR"
@@ -94,5 +94,4 @@ if (interactive()) {
   )
   de_result$output_dir
   names(de_result$summaries)
-}
 }

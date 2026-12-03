@@ -1,3 +1,12 @@
+# Planning uses the quick-start resource, not the minimal resource's GENE1 IDs.
+matching_planning_de <- function(path) {
+  de <- lisaR:::read_lisa_tsv(path)
+  de$symbol <- sprintf("GENE%02d", as.integer(sub("GENE", "", de$symbol)))
+  target <- lisa_test_short_tempfile("matched-planning-de-", fileext = ".tsv")
+  lisaR:::write_lisa_tsv(de, target)
+  target
+}
+
 test_that("the release exposes only the investigator-facing API", {
   expect_setequal(
     getNamespaceExports("lisaR"),
@@ -138,12 +147,12 @@ test_that("bundled YAML and JSON examples are equivalent and valid", {
 test_that("bundled example creates a separate plan and then uses the free scientific destination", {
   path <- system.file("examples", "minimal-study.json", package = "lisaR")
   cfg <- jsonlite::fromJSON(path, simplifyVector = FALSE)
-  cfg$pipeline$output_dir <- tempfile("lisa-example-dry-run-")
+  cfg$pipeline$output_dir <- lisa_test_short_tempfile("lisa-example-dry-run-")
   example_data <- system.file("extdata", "minimal", package = "lisaR")
   for (i in seq_along(cfg$single_de)) {
-    cfg$single_de[[i]]$de_path <- file.path(
+    cfg$single_de[[i]]$de_path <- matching_planning_de(file.path(
       example_data, basename(cfg$single_de[[i]]$de_path)
-    )
+    ))
   }
   result <- suppressWarnings(run_lisa(cfg))
   expect_identical(result$gate, "PLAN_PASS")
@@ -192,7 +201,7 @@ test_that("a config in a subdirectory plans into its declared parent", {
     "examples", "minimal-study.json", package = "lisaR"
   )
   cfg <- jsonlite::fromJSON(source_config, simplifyVector = FALSE)
-  project <- tempfile("lisa-config-parent-output-")
+  project <- lisa_test_short_tempfile("lisa-config-parent-output-")
   config_dir <- file.path(project, "config")
   dir.create(config_dir, recursive = TRUE)
   on.exit(lisa_test_cleanup_path(project), add = TRUE)
@@ -205,9 +214,9 @@ test_that("a config in a subdirectory plans into its declared parent", {
   cfg$pipeline$output_dir <- file.path("..", "results", "planned-study")
   example_data <- system.file("extdata", "minimal", package = "lisaR")
   for (i in seq_along(cfg$single_de)) {
-    cfg$single_de[[i]]$de_path <- file.path(
+    cfg$single_de[[i]]$de_path <- matching_planning_de(file.path(
       example_data, basename(cfg$single_de[[i]]$de_path)
-    )
+    ))
   }
   config_path <- file.path(config_dir, "study.json")
   jsonlite::write_json(

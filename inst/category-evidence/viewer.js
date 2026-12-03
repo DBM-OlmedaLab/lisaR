@@ -37,6 +37,73 @@
   for (const e of D.leading_edges) { if (!edgesByCat.has(e.category_id)) edgesByCat.set(e.category_id, []); edgesByCat.get(e.category_id).push(e); }
   let category = '', setPage = 0, genePage = 0, tablePage = 0, selectedSet = '', selectedGene = '', visibleSets = [], visibleGenes = [];
   let currentTableRows = [], currentTableColumns = [], currentCandidateCount = 0, currentGeneCount = 0;
+  const contacts = window.lisaContactCards;
+  const parents = new Map();
+  let contactPanel, connections, firstModuleMatch, supercategory = '';
+  const contactDirection = () => $('direction').value;
+  if (contacts) {
+    for (const c of D.categories) {
+      if (!c.macrogroup_id) continue;
+      if (!parents.has(c.macrogroup_id))
+        parents.set(c.macrogroup_id, {name: c.macrogroup_name || c.macrogroup_id, children: []});
+      parents.get(c.macrogroup_id).children.push(c);
+    }
+    contactPanel = el('section', null, 'panel');
+    contactPanel.id = 'contact-modules';
+    contactPanel.innerHTML = '<div class="contact-module-heading"><h3>Gene contact modules <span data-help="modules"></span></h3>' +
+      '<label>Enrichment direction <select id="direction"><option value="positive">Positive NES</option>' +
+      '<option value="negative">Negative NES</option></select></label></div><div id="module-cards"></div>' +
+      '<dialog id="contact-help" aria-labelledby="contact-help-title"><h2 id="contact-help-title"></h2>' +
+      '<div id="contact-help-text"></div><form method="dialog"><button autofocus>Close</button></form></dialog>';
+    contacts.installHelp(contactPanel);
+    contactPanel.querySelector('#direction').onchange = () => {
+      updateLocation();
+      showModules();
+    };
+    connections = el('details', null, 'panel leading-edge-connections');
+    const oldPanel = $('matrix').closest('section');
+    oldPanel.before(connections);
+    const summary = el('summary');
+    summary.append(oldPanel.querySelector('h2'));
+    connections.append(summary, ...oldPanel.childNodes);
+    oldPanel.remove();
+  }
+  function showModules() {
+    contactPanel.dataset.moduleScope = supercategory ? 'supercategory' : 'category';
+    firstModuleMatch = contacts.render($('module-cards'), supercategory ? 1 : 0, supercategory || category, selectedGene);
+  }
+  function revealLinkedGene(params) {
+    if (!contacts || !params.has('direction') || !selectedGene) return;
+    let match = firstModuleMatch;
+    if (!match && !supercategory && edges().some(edge => edge.symbol === selectedGene)) {
+      connections.open = true;
+      match = $('matrix');
+    }
+    if (match) requestAnimationFrame(() => match.scrollIntoView({block: 'start'}));
+  }
+  function cardLink(label, hash) {
+    const target = el('a', label);
+    target.href = '#' + hash;
+    return target;
+  }
+  function renderSupercategory() {
+    const group = parents.get(supercategory);
+    const info = $('category-info');
+    const children = el('ul', null, 'contact-child-categories');
+    for (const c of group.children) {
+      const child = el('li');
+      child.append(cardLink(c.category_display_name, 'category-' + encodeURIComponent(c.category_id)));
+      children.append(child);
+    }
+    $('category').selectedIndex = -1;
+    info.replaceChildren(el('h2', group.name), children, contactPanel);
+    showModules();
+    syncShell();
+  }
+  function setContactView() {
+    if (!contacts) return;
+    document.querySelector('main').classList.toggle('supercategory-card', Boolean(supercategory));
+  }
   const recurrenceByCat = new Map();
   for (const c of D.categories) {
     const sig = new Set((setsByCat.get(c.category_id) || []).filter(s => s.significant).map(s => s.pathway));
@@ -71,6 +138,12 @@
   }
   function syncShell() {
     if (!window.lisaReportShell) return;
+    if (supercategory) {
+      window.lisaReportShell.updateContext({selection: parents.get(supercategory).name,
+        exact_ids: {analysis_id: D.metadata.analysis_id, collection: D.metadata.collection,
+          tier: D.metadata.tier, supercategory_id: supercategory, gene: selectedGene}});
+      return;
+    }
     const c = categoryData();
     window.lisaReportShell.updateContext({selection: c ? c.category_display_name + (selectedGene ? ' / ' + selectedGene : '') : '',
       exact_ids: {analysis_id: D.metadata.analysis_id, collection: D.metadata.collection, tier: D.metadata.tier, category_id: category, gene: selectedGene}});
@@ -83,8 +156,13 @@
     $('gene-explorer').textContent = selectedGene ? `View all evidence for ${selectedGene}` : 'Search all evidence for a gene';
   }
   function updateLocation() {
-    const params = new URLSearchParams(location.search); params.set('category', category); if (selectedGene) params.set('gene', selectedGene); else params.delete('gene');
-    try { history.replaceState(null, '', '?' + params + '#category-' + encodeURIComponent(category)); } catch (_) { /* File viewers may disable history; interaction still works. */ }
+    const params = new URLSearchParams(location.search);
+    if (supercategory) params.delete('category'); else params.set('category', category);
+    if (selectedGene) params.set('gene', selectedGene); else params.delete('gene');
+    if (contacts) params.set('direction', contactDirection());
+    const hash = supercategory ? '#supercategory=' + encodeURIComponent(supercategory) :
+      '#category-' + encodeURIComponent(category);
+    try { history.replaceState(null, '', '?' + params + hash); } catch (_) { /* File viewers may disable history; interaction still works. */ }
     updateGeneLink(); syncShell();
   }
   const maxSets = D.metadata.max_sets, maxGenes = D.metadata.max_genes, rowsPerPage = 50;
@@ -219,7 +297,7 @@
   }
   $('scope').textContent = `Analysis: ${D.metadata.analysis_id || 'not recorded'} · Collection: ${D.metadata.collection || 'not recorded'} · Tier: ${D.metadata.tier}`;
   $('contrast').textContent = `Positive NES / DE contrast: ${D.metadata.positive_contrast} · GSEA FDR ≤ ${D.metadata.gsea_padj_cutoff} · DE FDR ≤ ${D.metadata.de_padj_cutoff}`;
-  $('provenance').textContent = `Exact-ID joins; schema ${D.metadata.schema_version}. Universe ledger ${D.metadata.universe_ledger_supplied ? 'supplied' : 'not supplied (mapped-universe completeness cannot be independently checked)'}. ${D.metadata.excluded_unclassified_rows} unclassified annotation rows excluded from category graphics. No cross-tier or longitudinal comparison is performed.`;
+  $('provenance').textContent = `Exact-ID joins; schema ${D.metadata.schema_version}. Universe ledger ${D.metadata.universe_ledger_supplied ? 'supplied' : 'not supplied'}. ${D.metadata.excluded_unclassified_rows} unclassified annotation rows excluded from category graphics.`;
   for (const c of D.categories) { const o = el('option', `${c.category_display_name} [${c.category_id}]`); o.value = c.category_id; $('category').append(o); }
   for (const [name, path] of Object.entries(D.downloads)) $('downloads').append(link(name.replaceAll('_', ' ') + ' TSV', path));
   $('downloads').append(link('Figure index TSV', 'tables/figure_index.tsv'));
@@ -232,6 +310,17 @@
     $('category').value = category;
     syncShell();
     const info = $('category-info'); info.replaceChildren(el('h2', c.category_display_name));
+    if (contacts) {
+      const parent = parents.get(c.macrogroup_id);
+      if (parent) {
+        const partOf = el('p', 'Part of ');
+        partOf.append(cardLink(parent.name + ' → open supercategory card',
+          'supercategory=' + encodeURIComponent(c.macrogroup_id)));
+        info.append(partOf);
+      }
+      info.append(contactPanel);
+      showModules();
+    }
     if (c.category_description) info.append(el('p', c.category_description));
     if (D.metadata.hommel_support_schema && c.analysis_id === D.metadata.analysis_id && c.collection === D.metadata.collection && !D.metadata.contrast_id) {
       const support = el('section', null, 'hommel-support-summary');
@@ -250,13 +339,14 @@
         ['Missing raw P / ineligible or absent', `${c.n_sets_missing_p} / ${c.n_sets_not_eligible_or_absent}`]
       ];
       for (const [label, value] of values) { const cell = el('div'); cell.append(el('dt', label), el('dd', value)); statistics.append(cell); }
-      support.append(statistics, el('p', c.support_label));
-      const interpretation = !evaluated ? 'No eligible gene set has a usable P value, so this category could not be evaluated.' : c.minimum_enriched_sets > 0 ? `In this analysis, enrichment is supported in at least ${c.minimum_enriched_sets} of the ${c.n_sets_evaluable} evaluated gene sets. This is a minimum, not an exact count: more may be enriched. It does not measure effect size or show that the biological process is activated.` : `The data do not support a positive minimum among the ${c.n_sets_evaluable} evaluated gene sets. This does not mean that none are enriched.`;
+      support.append(statistics);
+      if (evaluated && c.minimum_enriched_sets > 0) support.append(el('p', c.support_label));
+      const interpretation = !evaluated ? 'No eligible gene set has a usable P value, so this category could not be evaluated.' : c.minimum_enriched_sets > 0 ? `At least ${c.minimum_enriched_sets} of ${c.n_sets_evaluable} evaluated gene sets are enriched (95% simultaneous confidence).` : `The supported minimum is 0 out of ${c.n_sets_evaluable} evaluated gene sets.`;
       support.append(el('p', interpretation, 'hommel-biological-interpretation'), el('p', 'The adjusted category P tests whether any evaluated gene set is enriched; d/N is the minimum number supported at 95% simultaneous confidence. Their count and NES direction below describe a different part of the result.', 'note'), help);
       info.append(support);
     }
-    info.append(el('p', `${c.macrogroup_name || c.macrogroup_id || 'Macrogroup not recorded'} · ${c.support_state.replaceAll('_', ' ')}`, 'note'));
-    info.append(el('p', `Category mean NES across all significant unique member sets: ${fmt(c.mean_significant_set_NES)}. ${c.support_state === 'mixed_direction_support' ? 'Mixed NES directions: the mean does not imply uniform support; opposing sets and genes remain visible.' : 'This descriptive mean is not a category-level hypothesis test.'}`, 'note'));
+    info.append(el('p', `${c.macrogroup_name || c.macrogroup_id || 'Macrogroup not recorded'} · ${c.support_state === 'mixed_direction_support' ? 'Significant sets include both NES directions' : c.support_state.replaceAll('_', ' ')}`, 'note'));
+    info.append(el('p', `Category mean NES across all significant unique member sets: ${fmt(c.mean_significant_set_NES)}.${c.support_state === 'mixed_direction_support' ? ' See the positive and negative significant-set counts below.' : ''}`, 'note'));
     const counts = [['Mapped sets', c.n_mapped_sets], ['Evaluable / significant sets', `${c.n_evaluable_sets} / ${c.n_significant_sets}`], ['Significant +NES / −NES', `${c.n_significant_positive_sets} / ${c.n_significant_negative_sets}`], ['All evaluable +NES / −NES', `${c.n_positive_sets} / ${c.n_negative_sets}`], ['Unique LE genes (all / significant)', `${c.n_unique_le_genes} / ${c.n_significant_unique_le_genes}`], ['LE assignments (all / significant)', `${c.n_le_assignments} / ${c.n_significant_le_assignments}`]];
     const n = c.n_significant_sets, percent = value => n ? `${fmt(100 * value / n)}%` : 'NA';
     counts[2] = ['Positive / negative significant sets', `${c.n_significant_positive_sets} (${percent(c.n_significant_positive_sets)}) / ${c.n_significant_negative_sets} (${percent(c.n_significant_negative_sets)})`];
@@ -294,7 +384,7 @@
     visibleGenes = symbols.slice(genePage * maxGenes, (genePage + 1) * maxGenes);
     currentCandidateCount = candidates.length; currentGeneCount = symbols.length;
     const mean = categoryMean();
-    $('active-order').textContent = `Set order: ${$('set-sort').selectedOptions[0].textContent}. Gene order: ${$('gene-sort').selectedOptions[0].textContent}. Recurrence denominator: all ${categoryData()?.n_significant_sets || 0} significant category sets, independent of this page. ` + ($('gene-sort').value === 'aligned_effect' ? (finite(mean) && mean !== 0 ? `Alignment uses sign of category mean NES (${fmt(mean)}); opposite effects are retained.` : 'Category mean NES is zero or unavailable: alignment is undefined; using exact symbol order, not a fabricated direction.') : '');
+    $('active-order').textContent = `Set order: ${$('set-sort').selectedOptions[0].textContent}. Gene order: ${$('gene-sort').selectedOptions[0].textContent}. Recurrence denominator: all ${categoryData()?.n_significant_sets || 0} significant category sets, independent of this page. ` + ($('gene-sort').value === 'aligned_effect' ? (finite(mean) && mean !== 0 ? `Alignment orders genes by how their effects match the sign of the category mean NES (${fmt(mean)}).` : 'When the category mean NES is zero or unavailable, genes are sorted by exact symbol.') : '');
     updateGeneLink();
     $('set-page').textContent = `Sets ${candidates.length ? setPage * maxSets + 1 : 0}–${Math.min((setPage + 1) * maxSets, candidates.length)} / ${candidates.length}`;
     $('gene-page').textContent = `Genes ${symbols.length ? genePage * maxGenes + 1 : 0}–${Math.min((genePage + 1) * maxGenes, symbols.length)} / ${symbols.length}`;
@@ -394,7 +484,7 @@
     text(24, 102, `Mapped / evaluable / significant sets: ${c.n_mapped_sets} / ${c.n_evaluable_sets} / ${c.n_significant_sets}; category mean NES: ${fmt(c.mean_significant_set_NES)}`);
     text(24, 124, `Current view: ${visibleSets.length} / ${currentCandidateCount} matching sets; ${visibleGenes.length} / ${currentGeneCount} genes in this set page.`);
     text(24, 146, `Sets: ${state.set_sort_label}. Genes: ${state.gene_sort_label}.`);
-    text(24, 168, c.support_state === 'mixed_direction_support' ? 'Mixed NES directions: opposing sets and genes are retained; the category mean is descriptive.' : 'Category mean and recurrence are descriptive, not additional significance tests.');
+    if (c.support_state === 'mixed_direction_support') text(24, 168, 'Significant sets include both NES directions; see the counts above.');
     const maxFC = Math.max(1, ...visibleGenes.map(symbol => genes.get(symbol)?.log2FC).filter(finite).map(Math.abs));
     text(left - 16, 202, 'Gene DE log2FC', {'text-anchor': 'end'}); text(left - 16, 230, 'Gene DE FDR', {'text-anchor': 'end'}); text(left - 16, 258, `LE recurrence / ${c.n_significant_sets} significant sets`, {'text-anchor': 'end'});
     visibleGenes.forEach((symbol, j) => { const g = genes.get(symbol) || {}, x = left + j * cell;
@@ -414,12 +504,12 @@
       });
     });
     const footer = height - 68; text(24, footer, 'Red = positive; blue = negative; grey = missing. Dots: set NES direction. Gene DE log2FC and FDR remain distinct.');
-    text(24, footer + 22, 'Recurrence denominator: ALL significant category sets, independent of this page. A blank cell is not a recorded LE connection.');
+    text(24, footer + 22, 'Recurrence denominator: all significant category sets. Dots mark recorded leading-edge connections.');
     text(24, footer + 44, 'All exact identifiers, displayed memberships and active view settings are embedded as SVG metadata and available as TSV / JSON.');
     download(fileStem() + '.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg), 'image/svg+xml;charset=utf-8');
   };
 
-  $('category').onchange = () => { category = $('category').value; setPage = genePage = tablePage = 0; selectedSet = selectedGene = ''; updateLocation(); renderCategory(); };
+  $('category').onchange = () => { supercategory = ''; setContactView(); category = $('category').value; setPage = genePage = tablePage = 0; selectedSet = selectedGene = ''; updateLocation(); renderCategory(); };
   $('search').oninput = () => { setPage = genePage = tablePage = 0; renderMatrix(); renderTable(); };
   $('include-all').onchange = () => { setPage = genePage = tablePage = 0; renderMatrix(); renderTable(); };
   $('clear-selection').onclick = () => { selectedSet = selectedGene = ''; updateLocation(); renderMatrix(); renderTable(); };
@@ -434,6 +524,25 @@
       $('scope-error').hidden = false; $('scope-error').className = 'scope-warning'; $('scope-error').textContent = `Evidence scope mismatch: requested ${key} does not match this page. No category is displayed under the wrong scope.`;
       $('matrix').replaceChildren(); return;
     }
+    if (contacts && location.hash.startsWith('#supercategory=')) {
+      const requested = new URLSearchParams(location.hash.slice(1)).get('supercategory');
+      if (!parents.has(requested)) {
+        $('scope-error').hidden = false;
+        $('scope-error').textContent = 'The exact requested supercategory does not occur in this analysis, collection and tier.';
+        return;
+      }
+      supercategory = requested;
+      selectedGene = params.get('gene') || '';
+      $('scope-error').hidden = true;
+      setContactView();
+      if (['positive', 'negative'].includes(params.get('direction')))
+        contactPanel.querySelector('#direction').value = params.get('direction');
+      renderSupercategory();
+      revealLinkedGene(params);
+      return;
+    }
+    supercategory = '';
+    setContactView();
     let requested = params.get('category') || '';
     if (!requested) try { requested = decodeURIComponent(location.hash.replace(/^#category-/, '')); } catch (_) {}
     if (requested && !D.categories.some(c => c.category_id === requested)) {
@@ -445,7 +554,11 @@
       const at = candidates.findIndex(s => mm.get(s.pathway)?.has(selectedGene));
       if (at >= 0) { setPage = Math.floor(at / maxSets); const page = candidates.slice(setPage * maxSets, (setPage + 1) * maxSets); const symbols = sortedGenes(unique(page.flatMap(s => [...(mm.get(s.pathway) || [])]))); genePage = Math.max(0, Math.floor(symbols.indexOf(selectedGene) / maxGenes)); }
     }
+    // Apply direction before the card renders, including on a direct offline link.
+    if (contacts && ['positive', 'negative'].includes(params.get('direction')))
+      contactPanel.querySelector('#direction').value = params.get('direction');
     renderCategory();
+    revealLinkedGene(params);
   }
   window.addEventListener('hashchange', () => { const params = new URLSearchParams(location.search); params.delete('category'); try { history.replaceState(null, '', '?' + params + location.hash); } catch (_) {} loadHash(); });
   bindProductsJump();

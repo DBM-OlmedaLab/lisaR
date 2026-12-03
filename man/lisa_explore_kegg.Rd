@@ -43,11 +43,31 @@ pathway-link, KGML and base-image bytes. If that context changes, the index is
 treated as unavailable until it is prepared again.
 }
 \examples{
-\dontrun{
-ws <- lisa_explore_open("/path/to/completed-run")
-lisa_explore_configure_kegg(
-  ws, "/path/to/cache", "snapshot-2026", "Homo sapiens"
-)
+\donttest{
+project <- lisa_init_project(tempfile("lisa-example-"))
+config <- file.path(project, "study.yml")
+cfg <- yaml::read_yaml(config)
+cfg$collections <- "GOBP-C2"
+cfg$pipeline$workers <- 1L
+cfg$report$category_nes_variants <- "clean"
+cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
+cfg$single_de <- cfg$single_de[1]
+cfg$contrasts <- NULL
+yaml::write_yaml(cfg, config)
+result <- run_lisa(config)
+ws <- lisa_explore_open(result$output_dir, tempfile("lisa-workspace-"))
+cache_root <- tempfile("lisa-kegg-cache-")
+for (type in c("pathway_list", "pathway_links")) {
+  source <- tempfile(fileext = ".rds")
+  saveRDS(setNames(character(), character()), source)
+  lisaR:::lisa_store_kegg_snapshot(
+    source, cache_root, "synthetic", "hsa", type, "all"
+  )
+}
+for (type in c("kgml", "image")) {
+  dir.create(file.path(cache_root, "kegg", "synthetic", "hsa", type))
+}
+lisa_explore_configure_kegg(ws, cache_root, "synthetic", "Homo sapiens")
 lisa_explore_prepare_kegg_index(ws)
 }
 }

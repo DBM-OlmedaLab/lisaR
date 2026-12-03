@@ -60,4 +60,18 @@ prepared <- prepare_lisa_de_input(results, "DESeq2",
   positive_direction = "treated relative to control")
 prepared$data
 prepared$receipt
+
+# edgeR: the F and LR statistics have no sign. For a test of one
+# comparison, one way to rank the genes is the square root of F with the
+# sign of logFC for that comparison. Do not do this for a test of several
+# comparisons at once.
+edger <- data.frame(symbol = c("CXCL9", "GZMB", "MKI67", "TCF7"),
+  logFC = c(1.2, 0.6, -0.5, 0.1), F = c(16, 6.25, 9, 0.09),
+  PValue = c(0.0008, 0.02, 0.006, 0.77))
+edger$FDR <- p.adjust(edger$PValue, "BH")
+edger$signed_sqrt_F <- sign(edger$logFC) * sqrt(edger$F)
+prepared_edger <- prepare_lisa_de_input(edger, "edgeR",
+  columns = list(rank = "signed_sqrt_F"),
+  positive_direction = "treated relative to control")
+prepared_edger$data
 }

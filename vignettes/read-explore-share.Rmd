@@ -1,0 +1,415 @@
+---
+title: "Read, explore and share a report"
+lang: en-GB
+output:
+  rmarkdown::html_vignette:
+    mathjax: null
+    includes:
+      in_header: vignette-layout.inc
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{5. Read, explore and share}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+A lisaR report is a folder of web pages, figures and tables. You read it in a
+web browser; you do not need R for that. This guide explains each part of
+the report, then shows how to add figures to a saved report and how to send
+a report to someone else.
+
+Nothing in this guide repeats the analysis. lisaR draws new figures from the
+results it saved when the analysis ran, and it does not change the original
+report.
+
+The examples use the report from [Get started](get-started.html), in
+`C:/lisa/first-report/out`, and the on-treatment report from the
+[Riaz example](riaz-example.html). Any finished report works the same way.
+
+## What you need
+
+- A finished report.
+- A web browser.
+- R with lisaR, for the sections that use R commands.
+
+## Open a report
+
+Double-click `report_index.html` in the report folder, or open it from R:
+
+```{r open-report, eval=FALSE}
+browseURL("C:/lisa/first-report/out/report_index.html")
+```
+
+Where `report_index.html` is depends on how the report was made. A report
+made from a study file, as in [Get started](get-started.html), has it in the
+`out` folder. A report made from your own table, as in
+[Analyse your own results](your-own-results.html), has it in the `results`
+folder inside the `output_dir` you chose.
+
+Every page has the same bar at the top:
+
+- **Overview** is the first page. It has a card for each analysis and each
+  comparison of two analyses, with an **Open results** link, and a table of
+  the categories with the strongest signals.
+- **Analyses** holds the category plots and the evidence pages of each
+  analysis.
+- **Contrasts** appears when the report compares two analyses.
+- **Gene search** finds every result for one gene.
+- **Data & methods** offers the tables of the run for download, among them
+  its settings, your input table as lisaR used it and the software versions.
+
+Below the bar, three menus choose what you see: **Analysis / contrast**,
+**Collection** and **Section**. Each analysis is shown separately for each of
+the four collections of gene sets, `GOBP-C2`, `GOMF`, `GOCC` and `PATHWAYS`.
+[The LISA dictionaries, and using your own](dictionaries.html) explains what
+each collection contains.
+
+## Read a category plot
+
+Each analysis opens on the categories of `GOBP-C2`, in the **Category
+significance** view: stars on the left, dots on the right.
+
+- The **dot** is the mean NES of the category's gene sets that are
+  significant on their own (adjusted P of 0.25 or less). Positive values point
+  to genes that are higher in the first group of the comparison; the
+  sentence next to **Positive direction** at the top of the page says which
+  group that is. The size of the dot shows how many gene sets it averages.
+- The **stars** come from a test at category level. `*` means an adjusted P
+  of 0.05 or less and `****` means 0.0001 or less. A star means that lisaR
+  found evidence that at least one gene set in the category is enriched; it
+  does not tell you how large the effect is. A category without a star is
+  either not significant or could not be tested.
+
+The stars depend on the GSEA P values of the gene sets, which can
+overestimate significance because genes are not independent of one another.
+[How lisaR summarises categories](how-lisar-summarises.html) explains how the
+dots and stars are calculated.
+
+The **View** menu above the plot shows the same categories in four other
+ways. The order of the categories and the scale stay the same.
+
+| View | What it adds to the mean NES |
+|---|---|
+| **Clean** | Nothing: only the dots. |
+| **Percentages** | The percentage of significant gene sets whose NES has the same sign as the mean, and their number, `n`. |
+| **Mean + median** | The percentages, and a black diamond for the median NES. |
+| **Percentiles** | The percentages, the median, and a bar from the 25th to the 75th percentile of the gene-set NES values. The bar shows how spread out the gene sets are; it is not a confidence interval. |
+
+```{r percentages-figure, echo=FALSE, out.width="100%", fig.alt="Percentages view of the Riaz on-treatment comparison in GOBP-C2: mean NES dots with labels such as 100% (n=238) for Adaptive immunity and antigen presentation and 52% (n=162) for Cytoskeleton and contractility.", fig.cap="The **Percentages** view of the Riaz on-treatment comparison, `GOBP-C2`. *Cytoskeleton and contractility* has a mean NES close to zero and 52% (n=162): about half of its significant gene sets point each way."}
+knitr::include_graphics("figures/read-explore-share-percentages.png")
+```
+
+A mean NES close to zero can hide gene sets that change in opposite
+directions. The **Percentages** view shows when that happens: a value near
+50% means that the significant gene sets are split between the two
+directions.
+
+## Find the evidence behind a category
+
+Choose **Category evidence** in the **Section** menu. The page lists the
+categories again; click the name or the dot of a category to open its
+evidence page. You can also click **Explore a category** and pick the
+category in the **Category** menu. That menu shows each name followed by its
+identifier in square brackets, for example
+`Adaptive immunity and antigen presentation [IMMUNE_ADAPTIVE_ANTIGEN_MHC]`.
+You need the identifier only to add figures with R, later in this guide.
+
+```{r evidence-figure, echo=FALSE, out.width="100%", fig.alt="Category evidence page for Adaptive immunity and antigen presentation in the Riaz on-treatment report: a box with d/N 104/254 and the adjusted category P, a row of count boxes, and the top of a matrix of gene sets and leading-edge genes.", fig.cap="The category evidence page of *Adaptive immunity and antigen presentation*, Riaz on-treatment comparison, `GOBP-C2`."}
+knitr::include_graphics("figures/read-explore-share-evidence.png")
+```
+
+From top to bottom, the page shows:
+
+- **Category significance and support**: the adjusted category P value and
+  **d/N**. In this example d/N is 104/254: enrichment is supported in at
+  least 104 of the 254 gene sets of the category that could be tested. It is
+  a minimum, not an exact count, and it does not measure the size of the
+  effect. When a category has no star, this box says whether it was not
+  significant or could not be tested.
+- A row of counts: the gene sets of the category, how many could be tested,
+  how many are significant, and how many of those have a positive or a
+  negative NES.
+- **Gene contact modules**, when the report was made with gene contacts
+  (see [Gene contacts](#gene-contacts)): the groups of gene sets in this
+  category whose leading edges share many genes.
+- **Set × leading-edge gene connections**, folded: open it to see a matrix of the significant gene
+  sets (rows) and their leading-edge genes (columns). The leading edge of a
+  gene set is the group of its genes that GSEA found to drive its score. The
+  first rows of the matrix give the log2 fold change and adjusted P value of
+  each gene in your comparison. Click a gene set or a gene to highlight its
+  connections.
+- **Complete evidence tables**: the full tables behind the page, to download
+  as TSV files.
+- **Gene sets in this category**: a chart of the significant gene sets with
+  their NES and adjusted P value.
+- **Saved category products**: figures added later for this category, as
+  described in [Make new figures from a saved report](#make-new-figures-from-a-saved-report).
+
+Keep two kinds of value apart. NES and the GSEA adjusted P value belong to a
+gene set. The log2 fold change and the differential-expression adjusted P
+value belong to a gene.
+
+**Search all evidence for a gene**, near the top of the page, opens
+**Gene search**. It lists every gene set that contains the gene, including
+those where the gene is outside the leading edge.
+
+## Gene contacts
+
+Gene contacts appear when the analysis was run with
+`run_lisa(..., gene_contacts = TRUE)`. They answer two questions: which genes
+hold related gene sets together, and which genes connect different
+categories.
+
+**In a category.** At the top of each category evidence page, a **module** is
+a group of gene sets whose leading edges contain many of the same genes. Each
+module has a small network: each dot is one gene set, numbered as in the list
+beside it, and a line joins two gene sets that share at least 35% of all the
+genes in their two leading edges (the Jaccard index, shown when you point at
+a line). The **core genes** are those found in at least half of the module's
+gene sets. Their table gives the log2 fold change and adjusted P value of
+each gene in your comparison. **Show all genes** opens a table of every
+leading-edge gene of the module with a dot for each gene set that contains
+it.
+
+**In a supercategory.** The name of the supercategory at the top of a
+category page opens its own page. Its modules are built from all the gene
+sets of its categories, so one module can join gene sets from different
+categories; the colour of each dot shows its category.
+
+**Across the collection.** Under the LISA plots in **Analyses**, *Gene
+contacts across categories* has three views:
+
+- a **recurrence map** of the genes found in the leading edges of many gene
+  sets, by category;
+- a **category matrix**: the number in each tile counts the genes two
+  categories share through different gene sets, and the colour shows that
+  number as a share of all the leading-edge genes of the two categories;
+- a **gene table** to search for a gene and see its log2 fold change and
+  adjusted P value, and every category, module and gene set where it
+  appears.
+
+Each view has a **?** button that explains how to read it, and every figure
+and table can be downloaded with the data behind it.
+
+## Reports that compare two analyses
+
+When a report compares two analyses, as in the Riaz example with both time
+points, **Contrasts** shows the two category profiles side by side and their
+difference, in the order set when the analysis ran: ON minus PRE in the
+Riaz example. The difference describes how the profiles differ; it is not a
+statistical test. Click a category on
+the contrast plot to open the evidence of both analyses for that category.
+
+If the report has gene contacts, the evidence page of a category in a
+contrast shows **joint modules**: the gene sets significant in either
+analysis are grouped together, and each one is drawn as a circle split in
+two, A on the left and B on the right (red for a positive NES, blue for a
+negative one, grey when it is not significant on that side). The **Direction
+view** menu shows all gene sets, only those whose NES has the same sign in A
+and B, or only those with opposite signs; modules are rebuilt for each view.
+The core-gene table gives the log2 fold change and adjusted P value of each
+gene in A and in B.
+
+## Download a figure and the data behind it
+
+Under each plot, **Download this view** offers:
+
+- **PNG**, the figure as shown (and SVG or PDF if the run made them);
+- **Source data**, the table of values that the figure plots;
+- **View settings**, the size, scale and labels of the figure;
+- **R script**, a script that redraws the figure from the source data.
+
+Keep the source data and the settings with the R script: the script needs
+both. **Data & methods** has the settings and input files of the whole run.
+
+## Make new figures from a saved report
+
+A standard report has the category plots and the evidence pages. You can
+add volcano plots, gene cards, gene heatmaps and other figures for chosen
+categories later, without running the analysis again. Some figures need data
+that not every run has: a gene heatmap needs the normalised expression
+values, which a report made from a results table alone does not have.
+
+### One figure at a time, with Shiny
+
+Shiny opens the report in your browser with a **Generate** button for each
+figure. Install the three packages it needs once:
+
+```{r install-shiny, eval=FALSE}
+install.packages(c("shiny", "callr", "ps"))
+```
+
+Then open the report folder, the one that contains `report_index.html`:
+
+```{r open-shiny, eval=FALSE}
+library(lisaR)
+explore_lisa_run("C:/lisa/first-report/out")
+```
+
+The report opens in your browser below a toolbar that says
+**Explore this report**.
+
+```{r shiny-figure, echo=FALSE, out.width="100%", fig.alt="The Get started report opened with explore_lisa_run(): a toolbar at the top with Explore this report, a box Save expanded report to and the buttons Save expanded report and Cancel export, above the first page of the report.", fig.cap="The Get started report opened with `explore_lisa_run()`. The toolbar at the top belongs to Shiny; below it is the usual report."}
+knitr::include_graphics("figures/read-explore-share-shiny.png")
+```
+
+To make a figure:
+
+1. Choose the analysis and the collection.
+2. In the **Section** menu, choose **Category evidence**, click
+   **Explore a category** and pick the category in the **Category** menu.
+   Use this route: clicking a category in the list opens the ordinary page,
+   without the buttons.
+3. Press the button of the figure you want, for example
+   **Generate volcano**. Press it once.
+
+The figure is drawn by a separate R process, so you can go on reading while
+it works. Each figure goes through these states:
+
+| State | What it means |
+|---|---|
+| `ungenerated` | The figure has not been requested. |
+| `queued` | The request is waiting for the figure worker, which makes one figure at a time. |
+| `running` | The figure is being drawn from the saved results. |
+| `available` | The figure is ready, with its download links. |
+| `not_applicable` | The run lacks something this figure needs, for example expression values for a heatmap. This is not a biological result. |
+| `failed` | The figure could not be made. Read the message; after correcting the cause, press the same button again. |
+
+lisaR keeps the new figures outside the report folder and reuses them the
+next time you open the same report. To keep them with the report, type a new
+folder in **Save expanded report to**, for example
+`C:/lisa/first-report-expanded`, and press **Save expanded report**. Wait
+until the toolbar says **Saved expanded report to** followed by the folder.
+The new folder contains the whole report and the figures that were
+`available` when you pressed the button; it opens without R or Shiny.
+
+To stop Shiny, close the browser tab and press Esc in the R Console (in
+RStudio, the red **Stop** button above the Console).
+
+### Several figures at once, with R
+
+To make the same figures for several categories, name them in R. This
+example adds the member gene-set chart and a volcano plot for one category
+of *Synthetic response A* in the Get started report:
+
+```{r extension, eval=FALSE}
+library(lisaR)
+run_dir <- "C:/lisa/first-report/out"
+selection <- list(
+  selection = list(
+    mode = "selected",
+    analyses = "response_a",
+    categories = "SYN_SIGNAL",
+    products = c("member_gene_sets", "volcano")
+  ),
+  report = list(
+    mode = "selected",
+    formats = list(png = TRUE, svg = FALSE, pdf = FALSE),
+    source_data = TRUE,
+    recipes = TRUE
+  )
+)
+plan <- plan_lisa_extension(run_dir, selection)
+plan$expected_files
+
+figures <- render_lisa_categories(run_dir, selection,
+                                  "C:/lisa/first-report-figures")
+figures$validation_status
+browseURL("C:/lisa/first-report-figures/index.html")
+```
+
+Change these parts for your report:
+
+- `analyses`: the name of the analysis, as on the report's **Overview**.
+- `categories`: one or more category identifiers, the text in square
+  brackets in the **Category** menu.
+- `products`: the figures to make. `"member_gene_sets"` is the chart of the
+  category's gene sets, `"volcano"` a volcano plot that marks the genes of
+  the category, `"gene_cards"` a card for each leading-edge gene and
+  `"heatmap"` a gene heatmap, which needs expression values.
+
+`plan_lisa_extension()` only lists what would be made; it writes nothing.
+`render_lisa_categories()` makes the figures in a new folder with its own
+`index.html` and checks them. `figures$validation_status` prints
+`"PASS"`. For the example above, the plan took 18 seconds and the figures
+about one minute on the Linux computer used to test this guide.
+
+To add every figure for every category of a large study, see
+[Add every figure for the two comparisons](riaz-example.html#add-every-figure-for-the-two-comparisons)
+in the Riaz example. You can also ask for every figure from the start with
+`mode = "full"` in `run_lisa()`, as described in
+[Analyse your own results](your-own-results.html#change-what-is-produced).
+
+Native KEGG pathway maps are a separate, optional product with their own
+terms of use; see [The LISA dictionaries, and using your own](dictionaries.html).
+
+## Check a report before you share it
+
+If you made the report, check that every file is complete and unchanged:
+
+```{r verify, eval=FALSE}
+check <- verify_lisa_run("C:/lisa/first-report/out")
+check$gate
+```
+
+It prints `[1] "PASS"`. It took 15 seconds for the Get started report. If it
+prints `"FAIL"`, `check$findings` names what is wrong; keep the folder and
+follow [Troubleshooting](troubleshooting.html). This check is for the report
+folder that `run_lisa()` wrote; it does not apply to a folder of extra
+figures.
+
+## Share a report: the portable copy
+
+Do not send the report folder as it is. Some of its file paths are long, and
+Windows cannot open a file whose full path has more than 260 characters, so
+a copied report can lose figures and tables. Make a portable copy instead:
+
+```{r export, eval=FALSE}
+export_lisa_report("C:/lisa/first-report/out",
+                   "C:/lisa/first-report-share",
+                   name = "first_report")
+```
+
+lisaR creates the new folder `C:/lisa/first-report-share` with two things in
+it:
+
+- `first_report`, a copy of the report in which every path is at most 120
+  characters long. lisaR moves the files with long names into a subfolder
+  called `x` and updates every link to them.
+- `first_report.zip`, the same folder packed into one file to send.
+
+For the Get started report, this took 2 seconds and the ZIP file was 23 MB;
+for the Riaz on-treatment report, 30 seconds and 149 MB. lisaR checks every
+file before it copies it and every link after; the figures and tables are
+copied unchanged.
+
+The person who receives the ZIP file must extract it before opening
+anything. On Windows: right-click the file, choose **Extract All**, and
+extract it into a short folder such as `C:\lisa`. Then open
+`first_report/report_index.html`. A page opened directly inside the ZIP file
+cannot find the rest of the report; it shows a red warning instead. The file
+`README_FIRST.txt` inside the folder repeats these instructions.
+
+`export_lisa_report()` accepts the report folder that `run_lisa()` wrote. It
+does not accept an expanded report saved with Shiny.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The report opens without figures, or with broken links | The folder was moved without its subfolders, or opened inside a ZIP file. Extract the whole ZIP file, or make a portable copy as described above. |
+| A red warning at the top of a page | The page was opened inside a ZIP file. Extract the whole archive first. |
+| `LISA-EXPORT-003 destination already exists` | Choose a new folder for the portable copy; lisaR never overwrites one. |
+| `LISA-EXPORT-002 … is not a finished lisaR report` | Give the folder that contains `report_index.html`, not the file itself or the folder above it. |
+| `LISA-EXPLORE-052 explore_lisa_run() needs optional package 'shiny'` | Run `install.packages(c("shiny", "callr", "ps"))`. |
+| A figure stays `not_applicable` | Read its message. The run lacks data the figure needs; the other parts of the report are unaffected. |
+| `verify_lisa_run()` returns `"FAIL"` | Keep the folder and follow [Troubleshooting](troubleshooting.html). |
+
+## Where to go next
+
+- [How lisaR summarises categories](how-lisar-summarises.html). How the mean
+  NES, the stars and d/N are calculated, and what they do not measure.
+- [The LISA dictionaries, and using your own](dictionaries.html). What the
+  four collections contain and how the categories were built.
+- [Troubleshooting](troubleshooting.html). Other messages and how to fix
+  them.

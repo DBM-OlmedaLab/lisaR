@@ -1,13 +1,10 @@
 test_that("vignette sources and figure semantics are discoverable", {
-  retained <- c("configuration-reference", "function-reference", "getting-started",
-    "parallel-execution", "riaz-gse91061-worked-example", "scientific-report",
-    "quick-start", "how-lisar-works", "resources-and-provenance",
-    "troubleshooting", "custom-dictionaries-and-supercategories",
-    "semantic-category-guide", "installation",
-    "preparing-de-inputs", "cptac-ccrcc-proteomics",
-    "dictionary-construction", "licence-and-citation", "shiny-app")
+  retained <- c("get-started", "riaz-example", "cptac-example", "your-own-results", "read-explore-share", "how-lisar-summarises", "dictionaries", "troubleshooting", "licence-citation")
   for (name in retained) {
     expect_true(file.exists(vignette_source_path(name)))
+    chunks <- vignette_r_chunks(name)
+    expect_gt(length(chunks), 0L)
+    for (code in chunks) expect_no_error(parse(text = code))
     expect_match(read_vignette_source(name), "VignetteEngine{knitr::rmarkdown}",
                  fixed = TRUE)
   }

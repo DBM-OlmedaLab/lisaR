@@ -71,7 +71,8 @@ lisa_full_product_inventory <- function(project_dir, kegg_maps = FALSE) {
     owner <- paste(co$contrast_id[i],co$output_id[i],sep="_")
     for (d in list.dirs(file.path(root,"outputs/category_contrasts",owner),recursive=FALSE)) {
       collection <- sub("^collection_","",basename(d))
-      g <- file.path(root,"outputs/gene_level/category_contrasts",owner,basename(d))
+      layout <- lisa_contrast_gene_layout(co[i, , drop = FALSE], collection, root)
+      g <- file.path(root, layout$relative)
       add(owner,collection,"prioritized_genes",file.path(g,"contrast_category_cards"))
       add(owner,collection,"paired_gene_heatmap",g,"_paired_gene_heatmap[.]png$")
       add(owner,collection,"gene_category_network",file.path(g,"contrast_gene_category_network"))

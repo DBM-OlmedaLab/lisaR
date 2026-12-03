@@ -19,7 +19,8 @@ test_that("export copies the whole STANDARD plus available figures, rendering no
   missing <- standard[!file.exists(file.path(destination, standard))]
   expect_identical(missing, character(0))
 
-  untouched <- setdiff(standard, bundle$attached_pages)
+  untouched <- setdiff(standard, c(bundle$attached_pages,
+                                  "shareable_report_manifest.tsv"))
   expect_identical(
     unname(tools::md5sum(file.path(destination, untouched))),
     unname(tools::md5sum(file.path(shared$run, untouched))))

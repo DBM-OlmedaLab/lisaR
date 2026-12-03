@@ -54,7 +54,9 @@ test_that("Riaz path guard keeps derivative outputs outside a verified run", {
   )
 
   dangling <- file.path(root, "dangling-link")
-  link_created <- file.symlink(file.path(root, "absent-target"), dangling)
+  link_created <- if (.Platform$OS.type == "windows") {
+    suppressWarnings(file.symlink(file.path(root, "absent-target"), dangling))
+  } else file.symlink(file.path(root, "absent-target"), dangling)
   if (isTRUE(link_created)) {
     expect_true(riaz_path_entry_exists(dangling))
     expect_error(
@@ -369,7 +371,7 @@ test_that("Riaz configuration and documentation share one output contract", {
     "examples", "riaz-gse91061", package = "lisaR"
   )
   readme_path <- file.path(example_root, "README.md")
-  vignette_path <- vignette_source_path("riaz-gse91061-worked-example")
+  vignette_path <- vignette_source_path("riaz-example")
 
   expect_true(file.exists(readme_path))
   expect_true(file.exists(vignette_path))
@@ -380,42 +382,26 @@ test_that("Riaz configuration and documentation share one output contract", {
   expect_match(readme, "standard", ignore.case = TRUE)
   # Editorial wording is not an API. Check the online guide route and the
   # executable workflow contract, rather than superseded prose fragments.
-  expect_match(readme, "https://olmedalab.org/lisaR/reader/riaz-gse91061-worked-example.html", fixed = TRUE)
-  expect_match(vignette, "validate_lisa_config", fixed = TRUE)
-  expect_match(vignette, "plan_lisa_outputs", fixed = TRUE)
+  expect_match(readme, "https://olmedalab.org/lisaR/reader/riaz-example.html", fixed = TRUE)
+  expect_match(vignette, "11_prepare_prepared_project.R", fixed = TRUE)
+  expect_match(vignette, "run_lisa(", fixed = TRUE)
   expect_match(vignette, "09_run_lisa_example.R", fixed = TRUE)
   expect_match(vignette, "build_selected_LISA_report.R", fixed = TRUE)
-  expect_match(vignette, "scientific-report.html#assemble-an-integrated-selected-full-report", fixed=TRUE)
-  expect_match(vignette, "scientific_run", fixed = TRUE)
+  expect_match(vignette, "read-explore-share.html", fixed=TRUE)
+  expect_match(vignette, "--complete-missing", fixed = TRUE)
   expect_false(grepl("build_lisa_report_package", documentation, fixed = TRUE))
   expect_false(grepl("A zero may mean", documentation, fixed = TRUE))
   expect_false(grepl("gzip-compressed", documentation, fixed = TRUE))
   expect_false(grepl("TSV and XLSX tables", documentation, fixed = TRUE))
 })
 
-test_that("parallel-execution vignette records the user-facing safety contract", {
-  vignette_path <- system.file(
-    "doc", "parallel-execution.Rmd", package = "lisaR"
-  )
-  source_path <- system.file(
-    "", package = "lisaR"
-  )
-  candidates <- c(
-    vignette_path,
-    file.path(source_path, "vignettes", "parallel-execution.Rmd"),
-    file.path(getwd(), "vignettes", "parallel-execution.Rmd"),
-    file.path(getwd(), "..", "vignettes", "parallel-execution.Rmd"),
-    file.path(getwd(), "..", "..", "vignettes", "parallel-execution.Rmd")
-  )
-  candidates <- candidates[file.exists(candidates)]
-  skip_if(length(candidates) == 0L, "source vignette is unavailable in this test installation")
-
-  text <- readLines(candidates[[1]], warn = FALSE)
-  expect_true(any(grepl("pipeline:", text, fixed = TRUE)))
-  expect_true(any(grepl("workers: 4", text, fixed = TRUE)))
-  expect_true(any(grepl("parallel_task_seeds.tsv", text, fixed = TRUE)))
-  expect_true(any(grepl("Do not rename the staging tree as a result", text, fixed = TRUE)))
-  expect_false(any(grepl("For maintainers and auditors", text, fixed = TRUE)))
+test_that("troubleshooting guide records the user-facing parallel safety contract", {
+  text <- read_vignette_source("troubleshooting")
+  expect_match(text, "Its default is 4", fixed = TRUE)
+  expect_match(text, "workers: 1", fixed = TRUE)
+  expect_match(text, "parallel_execution.tsv", fixed = TRUE)
+  expect_match(text, "Do not rename the hidden folder", fixed = TRUE)
+  expect_false(grepl("For maintainers and auditors", text, fixed = TRUE))
 })
 
 

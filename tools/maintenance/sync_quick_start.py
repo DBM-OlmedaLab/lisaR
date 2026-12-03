@@ -15,7 +15,6 @@ def main():
     code = (ROOT / 'inst/examples/riaz-on-quick-start.R').read_text().rstrip()
     for relative, fence in [
         ('README.md', '```r'),
-        ('vignettes/riaz-on-quick-start.Rmd', '```{r riaz-on, eval=FALSE}'),
     ]:
         path = ROOT / relative
         text = path.read_text()

@@ -385,7 +385,9 @@ lisa_prepare_external_parent <- function(path, create = FALSE) {
       stop("Managed destination parent does not exist: ", requested,
            call. = FALSE)
     }
-    if (lisa_path_entry_exists(requested)) {
+    # Recheck the type: another worker can create the directory after the
+    # initial dir.exists() check but before this entry probe.
+    if (lisa_path_entry_exists(requested) && !dir.exists(requested)) {
       stop("Managed destination parent is not a directory: ", requested,
            call. = FALSE)
     }
@@ -1007,6 +1009,9 @@ lisa_promote_managed_directory <- function(staging, destination,
     stop("Refusing to overwrite an existing managed directory: ",
          destination, call. = FALSE)
   }
+  if (file.exists(file.path(staging, "report_index.html")))
+    lisa_assert_report_paths(list.files(staging, recursive = TRUE,
+      all.files = TRUE, no.. = TRUE))
   lisa_private_tree_modes(staging)
   lisa_assert_run_tree_safe(staging)
   if (lisa_path_is_link(destination)) {

@@ -106,8 +106,8 @@ test_that('mixed profiles validate and plan against an all-modality bundle', {
 
 test_that('legacy detailed contract config inputs resources retain 1.0.3 fixed values', {
   root <- tempfile(); dir.create(root)
-  writeLines('pipeline: {}',file.path(root,'study.yml'))
-  p <- file.path(root,'de.tsv'); writeLines('symbol\tstat\nA\t1',p)
+  writeBin(charToRaw('pipeline: {}\n'),file.path(root,'study.yml'))
+  p <- file.path(root,'de.tsv'); writeBin(charToRaw('symbol\tstat\nA\t1\n'),p)
   inputs <- data.frame(role='de_table',owner='a',basename='de.tsv',bytes=file.info(p)$size,sha256=lisaR:::lisa_sha256_file(p))
   resources <- data.frame(role='dictionary',resource_id='fixture@1',basename='de.tsv',species='Homo sapiens',modality='all',schema='lisa_dictionary@2',bytes=file.info(p)$size,sha256=lisaR:::lisa_sha256_file(p))
   code <- data.frame(role='r_code',portable_id='R/fixture.R',basename='fixture.R',bytes=file.info(p)$size,sha256=lisaR:::lisa_sha256_file(p))

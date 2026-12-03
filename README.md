@@ -89,11 +89,13 @@ browseURL(result$report_index)
 
 Select **responders_vs_pd_on**, open a LISA plot and click a category to inspect
 its member gene sets. Positive NES values point towards responders.
-The example below shows category mean NES, a descriptive summary rather than
-a category significance test.
+In the example below, stars give the significance of each category (adjusted
+category P, robust Hommel correction). Dots show the mean NES of the
+individually significant gene sets in the category; their size shows how many
+there are. Stars do not measure the size of the effect.
 
-<a href="vignettes/figures/read-explore-share-percentages.png">
-  <img src="vignettes/figures/read-explore-share-percentages.png" width="1200" alt="Riaz ON example: GOBP-C2 categories with mean NES and percentages showing the direction of significant member gene sets.">
+<a href="vignettes/figures/how-lisar-summarises-riaz-on.png">
+  <img src="vignettes/figures/how-lisar-summarises-riaz-on.png" width="1200" alt="Riaz ON example: GOBP-C2 categories with category significance stars on the left and the mean NES of individually significant gene sets on the right.">
 </a>
 
 The report includes PNG and SVG figures, source tables and R recipes.

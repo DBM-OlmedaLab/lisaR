@@ -1,11 +1,11 @@
 Package: lisaR
 Title: LISA: LLM-Inferred Semantic Annotation Pipeline
-Version: 1.1.0
-Date: 2026-12-03
+Version: 1.1.1
+Date: 2026-12-14
 Config/lisaR/release-stage: stable
-Config/lisaR/release-label: 1.1.0
+Config/lisaR/release-label: 1.1.1
 Config/lisaR/pipeline-production-version: 1
-Config/lisaR/pipeline-production-label: lisaR-1.1.0
+Config/lisaR/pipeline-production-label: lisaR-1.1.1
 Config/lisaR/pipeline-production-date: 2026-11-18
 Authors@R: c(
     person("David", "Olmeda Casadomé", role = c("aut", "cre"),

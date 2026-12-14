@@ -47,8 +47,9 @@ test_that("Quick Start contacts integrate with the report, verification and Expl
   cfg <- study$cfg
   cfg$gene_contacts <- list(enabled = TRUE, categories = "all")
   yaml::write_yaml(cfg, study$path)
-  run <- run_lisa(study$path)$output_dir
-  expect_identical(verify_lisa_run(run)$gate, "PASS")
+  folder <- run_lisa(study$path)$output_dir
+  expect_identical(verify_lisa_run(folder)$gate, "PASS")
+  run <- file.path(folder, "run")
   unit <- lisa_gene_contacts_catalog(run)
   expect_equal(nrow(unit), 1L)
   expect_silent(lisa_verify_gene_contacts(run))
@@ -77,7 +78,8 @@ test_that("Quick Start contacts integrate with the report, verification and Expl
   expect_true(any(grepl('"gene_contacts"', readLines(gene_page), fixed = TRUE)))
   expect_true(any(grepl('"gene_evidence"', readLines(file.path(run, unit$path, "assets", "data.js")), fixed = TRUE)))
 
-  ws <- lisa_explore_open(run, tempfile("contact-explore-"))
+  ws <- lisa_explore_open(folder, tempfile("contact-explore-"))
+  expect_identical(ws$source_run, run)
   request <- lisa_figure_request("single_de", unit$collection, "gene_contacts", analysis_id = unit$analysis_id)
   expect_error(lisa_figure_request("single_de", unit$collection, "gene_contacts",
     category_id = "SYN_SIGNAL", analysis_id = unit$analysis_id), "collection-wide")
@@ -97,5 +99,5 @@ test_that("Quick Start contacts integrate with the report, verification and Expl
   unlink(file.path(run, assets[[1L]]))
   inventory_seal <- lisa_run_manifest(run)
   write_lisa_tsv(inventory_seal, file.path(run, "run_manifest.tsv"))
-  expect_true(any(startsWith(verify_lisa_run(run)$findings, "gene_contacts_inventory_mismatch:")))
+  expect_true(any(startsWith(verify_lisa_run(folder)$findings, "gene_contacts_inventory_mismatch:")))
 })

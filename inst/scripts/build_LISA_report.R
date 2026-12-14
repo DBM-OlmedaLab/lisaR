@@ -1586,7 +1586,7 @@ report_overview_entry <- function(title, mode, de_index, contrast_index, project
     }, character(1)))
   }
   paste0('<section class="style-overview-title"><div><span class="style-mode-label">',
-    esc(toupper(mode)), '</span><h1>', esc(title), '</h1></div><p class="style-counts">',
+    esc(toupper(mode)), ' &middot; PRIVATE RUN</span><h1>', esc(title), '</h1></div><p class="style-counts">',
     '<span><strong>', nrow(de_index), '</strong> ', if (nrow(de_index) == 1L) "DE analysis" else "DE analyses", '</span>',
     '<span><strong>', nrow(contrast_index), '</strong> ', if (nrow(contrast_index) == 1L) "contrast" else "contrasts", '</span></p></section>',
     if (length(cards)) paste0('<nav aria-label="Study results" class="style-summary-grid">', paste(cards, collapse = ""), '</nav>') else "",
@@ -3649,8 +3649,8 @@ main <- function() {
       paste0(
         "To open this report on another computer, create a portable copy with ",
         "lisaR::export_lisa_report() and extract the whole ZIP before opening ",
-        "report_index.html. Copying this run folder directly does not work on ",
-        "Windows, because some file paths are too long."
+        "report_index.html. Keep the original run private. On Windows, ",
+        "choose a short extraction path."
       )
     ),
     report_kegg_maps_notice(project_dir),
@@ -4153,7 +4153,7 @@ main <- function() {
     notice_html(
       "info", "Sharing boundary",
       paste0(
-        "Copy only report_index.html and the components listed in ",
+        "Use lisaR::export_lisa_report() to copy the files listed in ",
         "shareable_report_manifest.tsv. The rest of the run can contain ",
         "private paths, source receipts or unpublished inputs and is not ",
         "directly shareable. The manifest lists itself with SELF because a ",

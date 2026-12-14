@@ -1,0 +1,83 @@
+name: Windows report checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      NCPUS: "1"
+      MAKEFLAGS: "-j1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: "4.5.3"
+          windows-path-include-rtools: true
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          cache: "false"
+          dependencies: '"hard"'
+          extra-packages: any::testthat, any::withr, any::png, any::knitr, any::rmarkdown
+      - name: Install source and run the report and path tests
+        shell: Rscript --vanilla {0}
+        run: |
+          stopifnot(.Platform$OS.type == "windows", nzchar(Sys.which("zip")))
+          lib <- tempfile("lib")
+          dir.create(lib)
+          .libPaths(c(lib, .libPaths()))
+          cmd <- file.path(R.home("bin"), "R.exe")
+          status <- system2(cmd, c("CMD", "INSTALL", "--install-tests",
+                                   shQuote(paste0("--library=", lib)), "."))
+          stopifnot(status == 0L)
+          library(lisaR)
+          library(testthat)
+          stopifnot(normalizePath(find.package("lisaR")) == normalizePath(file.path(lib, "lisaR")),
+                    as.character(packageVersion("lisaR")) == read.dcf("DESCRIPTION")[1, "Version"])
+          tests <- system.file("tests", "testthat", package = "lisaR", mustWork = TRUE)
+          filter <- "^(report-(folder|export|overview-style)|security)$"
+          expected <- paste0("test-", c("report-folder", "report-export", "report-overview-style", "security"), ".R")
+          result <- as.data.frame(test_dir(tests, package = "lisaR", load_package = "installed",
+              filter = filter, reporter = "summary", stop_on_failure = FALSE))
+          print(colSums(result[, c("passed","failed","error","warning","skipped")]))
+          probe <- result[result$test == "Windows CI proves supported file and directory link detection", ]
+          stopifnot(setequal(result$file[result$passed > 0], expected),
+                    !any(result$failed | result$error | result$warning),
+                    !any(result$skipped[result$file != "test-security.R"]),
+                    nrow(probe) == 1L, !probe$skipped, probe$passed >= 6L)
+          root <- file.path(Sys.getenv("RUNNER_TEMP"), "report-test")
+          dir.create(root)
+          index <- file.path(root, "report_index.html")
+          writeLines("<html><body>Offline test</body></html>", index)
+          m <- data.frame(relative_path = basename(index), role = "report",
+              bytes = file.size(index), sha256 = digest::digest(file = index, algo = "sha256"),
+              integrity = "sha256")
+          write.table(m, file.path(root, "shareable_report_manifest.tsv"),
+                      sep = "\t", quote = FALSE, row.names = FALSE)
+          copy <- export_lisa_report(root, paste0(root, "-copy"), name = "Study")
+          stopifnot(file.exists(copy$zip), copy$max_path_used <= 120)
+      - name: Extract with Windows and verify a relocated copy
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'report-test-copy'
+          $dst = Join-Path $env:RUNNER_TEMP 'extracted'
+          Expand-Archive -LiteralPath (Join-Path $src 'Study.zip') -DestinationPath $dst
+          $moved = Join-Path $env:RUNNER_TEMP 'Moved study á'
+          Move-Item -LiteralPath (Join-Path $dst 'Study') -Destination $moved
+          $source = Join-Path $src 'Study'
+          foreach ($item in (Get-ChildItem -LiteralPath $source -Recurse -File)) {
+            $name = [IO.Path]::GetRelativePath($source, $item.FullName)
+            $file = Join-Path $moved $name
+            if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath $item.FullName).Hash) {
+              throw "Unexpected file content: $name"
+            }
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $moved 'report_index.html'))) { throw 'Missing overview' }

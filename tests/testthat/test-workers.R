@@ -67,7 +67,8 @@ test_that("parallel policy is Linux multicore and serial on Windows and macOS", 
 
 test_that("legacy backend options cannot select PSOCK", {
   skip_if_not(identical(lisaR:::lisa_runtime_platform(), "linux"), "Linux multicore contract only.")
-  skip_if_not(parallel::detectCores(logical = TRUE) > 1L, "Multicore verification requires at least two cores.")
+  # A scheduler may allocate only one CPU even on a multicore host.
+  allocation <- lisaR:::lisa_visible_worker_limit()$workers
   old_backend <- getOption("lisaR.parallel_backend", NULL)
   on.exit(options(lisaR.parallel_backend = old_backend), add = TRUE)
   options(lisaR.parallel_backend = "parallel")
@@ -76,7 +77,11 @@ test_that("legacy backend options cannot select PSOCK", {
     function(task_id) getOption("lisaR.outer_parallel_context")$backend_effective,
     workers = 2L
   )
-  expect_identical(unname(unlist(observed)), c("multicore", "multicore"))
+  if (identical(allocation, 1L)) {
+    expect_identical(unname(unlist(observed)), c("sequential", "sequential"))
+  } else {
+    expect_identical(unname(unlist(observed)), c("multicore", "multicore"))
+  }
 })
 
 test_that("task count, R check, and visible allocation cap effective workers", {
@@ -160,6 +165,12 @@ test_that("parent reconciles envelope cardinality, names, and schema", {
   old_limit <- Sys.getenv("_R_CHECK_LIMIT_CORES_", unset = NA_character_)
   on.exit(if (is.na(old_limit)) Sys.unsetenv("_R_CHECK_LIMIT_CORES_") else Sys.setenv("_R_CHECK_LIMIT_CORES_" = old_limit), add = TRUE)
   Sys.setenv("_R_CHECK_LIMIT_CORES_" = "false")
+  # These checks inject faulty envelopes rather than starting any workers.
+  # Exercise the reconciliation path even with NCPUS=1 on the build host.
+  testthat::local_mocked_bindings(
+    lisa_visible_worker_limit = function() list(workers = 2L, reason = "visible_cores"),
+    .package = "lisaR"
+  )
   task_ids <- c("task-a", "task-b")
   valid <- function(task_id) list(task_id = task_id, ok = TRUE, value = task_id, error = NULL)
 

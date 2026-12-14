@@ -836,7 +836,7 @@ lisa_extension_filter <- function(catalog, selection) {
 #' plan_lisa_extension(result$output_dir, selection)$expected_files
 #' }
 plan_lisa_extension <- function(source_run, selection, exact_products = NULL) {
-  source_run <- lisa_assert_run_tree_safe(source_run)
+  source_run <- lisa_run_contents(lisa_assert_run_tree_safe(source_run))
   parsed <- lisa_extension_read_selection(selection)
   catalog <- lisa_extension_discover_catalog(source_run, exact_products)
   source <- lisa_extension_source_contract(source_run, catalog)
@@ -2291,9 +2291,12 @@ lisa_extension_write_index <- function(report_root, plan, inventory) {
 render_lisa_categories <- function(source_run, selection, output_dir,
                                    exact_products = NULL) {
   plan <- plan_lisa_extension(source_run, selection, exact_products)
+  boundary <- lisa_run_boundary(plan$source_run)
+  if (lisa_path_within(lisa_path_canonical(output_dir), boundary))
+    stop("LISA-EXTENSION-020 output_dir must be outside the immutable source run.", call. = FALSE)
   destination <- lisa_managed_destination(output_dir, create_parent = TRUE)
   output_dir <- destination$path
-  if (lisa_path_within(output_dir, plan$source_run)) {
+  if (lisa_path_within(output_dir, boundary)) {
     stop("LISA-EXTENSION-020 output_dir must be outside the immutable source run.", call. = FALSE)
   }
   parent <- destination$parent

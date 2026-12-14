@@ -235,7 +235,7 @@ lisaR has written three things in `C:/lisa/my-study/lisa-report`:
 
 | In the folder | What it is |
 |---|---|
-| `results` | The report. Open `results/report_index.html` to read it without R. |
+| `results` | The report. Open `results/report_index.html` to read it without R. Keep the private `results/run/` folder beside it. |
 | `inputs` | Your table as lisaR used it, with a record of which column was used for what. |
 | `study.json` | Every setting of the run, written by lisaR. |
 

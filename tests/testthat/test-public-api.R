@@ -176,6 +176,8 @@ test_that("bundled example creates a separate plan and then uses the free scient
   testthat::local_mocked_bindings(
     run_lisa_pipeline = function(output_dir, dry_run, ...) {
       engine_called <<- TRUE
+      writeLines("<html><head></head><body>Fixture</body></html>",
+                 file.path(output_dir, "report_index.html"))
       expect_false(dry_run)
       lisaR:::write_lisa_tsv(
         data.frame(stage = "fixture", status = "completed"),

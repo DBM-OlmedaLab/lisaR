@@ -17,11 +17,25 @@ The LISA dictionaries were prepared with the help of large language models.
 During your analysis, lisaR applies those fixed assignments locally; it does
 not send your data to a cloud-hosted LLM.
 
-## Latest release
+[Explore the Riaz report in your browser](https://olmedalab.org/lisaR/en/#sample) ·
+[Get started](https://olmedalab.org/lisaR/reader/get-started.html?lang=en) ·
+[Preprint](https://doi.org/10.64898/2026.09.29.755425) ·
+[Software archive](https://doi.org/10.5281/zenodo.23044930)
 
-[lisaR 1.1.0](https://github.com/DBM-OlmedaLab/lisaR/releases/tag/v1.1.0): gene contacts, which show
-the genes that hold related gene sets together and connect categories, and
-joint modules for contrasts. See [NEWS](NEWS.md).
+<a href="vignettes/figures/how-lisar-summarises-riaz-on.png">
+  <img src="vignettes/figures/how-lisar-summarises-riaz-on.png" width="1200" alt="Riaz ON example: GOBP-C2 categories with category significance stars on the left and the mean NES of individually significant gene sets on the right.">
+</a>
+
+*Riaz, on treatment.* Stars indicate category significance. Each dot shows
+the mean NES of individually significant gene sets; its size gives their
+number. Positive NES points towards responders. Open a category in the
+interactive report to see the individual sets and their leading-edge genes.
+
+## Version 1.1.1
+
+This patch corrects the handling of numeric factors and invalid P values in
+`run_lisa_de()`, fixes relative paths to figure recipes and separates the
+report from its supporting files. See [NEWS](NEWS.md).
 
 ## Install lisaR
 
@@ -30,14 +44,29 @@ You need **R 4.1 or later**. Run this in R or RStudio:
 ```r
 install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgsea", update = FALSE, ask = FALSE)
-remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.0", upgrade = "never",
+remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.1", upgrade = "never",
                         build_vignettes = FALSE)
 ```
 
-The LISA dictionaries and category hierarchy are included. The example below
-prepares the external gene-set memberships and downloads its DE table.
+## Try it offline
 
-## Run your first analysis: Riaz ON
+After installation, run the bundled example in a **new** folder. Its two
+comparisons, 40 genes and gene sets are synthetic. No external data or
+resource agreement is needed for this example.
+
+```r
+library(lisaR)
+project <- lisa_init_project("~/lisa/demo")  # Windows: "C:/lisa/demo"
+demo <- run_lisa(file.path(project, "study.yml"))
+stopifnot(verify_lisa_run(demo$output_dir)$gate == "PASS")
+browseURL(file.path(demo$output_dir, "report_index.html"))
+```
+
+Open **Analyses**, choose a category and inspect the gene sets behind it.
+Keep `report_index.html` and `run/` together. This folder contains private
+run records. [Make a portable copy](#share-the-report) to send the report.
+
+## A real dataset: Riaz ON
 
 This example compares CR/PR responders with patients with progressive disease
 during nivolumab treatment in
@@ -89,15 +118,6 @@ browseURL(result$report_index)
 
 Select **responders_vs_pd_on**, open a LISA plot and click a category to inspect
 its member gene sets. Positive NES values point towards responders.
-In the example below, stars give the significance of each category (adjusted
-category P, robust Hommel correction). Dots show the mean NES of the
-individually significant gene sets in the category; their size shows how many
-there are. Stars do not measure the size of the effect.
-
-<a href="vignettes/figures/how-lisar-summarises-riaz-on.png">
-  <img src="vignettes/figures/how-lisar-summarises-riaz-on.png" width="1200" alt="Riaz ON example: GOBP-C2 categories with category significance stars on the left and the mean NES of individually significant gene sets on the right.">
-</a>
-
 The report includes PNG and SVG figures, source tables and R recipes.
 
 ## Share the report
@@ -110,13 +130,14 @@ export_lisa_report(result$output_dir, file.path(root, "riaz-on-share"),
 ```
 
 This writes `riaz-on-share/Riaz_ON_LISA.zip`. Extract the whole archive
-(Windows: right-click, **Extract All**) and open `report_index.html`. The
-export keeps every path short enough for Windows, rewrites the links to match
-and checks them all; a page opened inside the ZIP without extracting shows a
-red warning instead of broken links. Do not copy the raw run folder instead:
-some of its file paths are too long for Windows.
+(Windows: right-click, **Extract All**) and open `report_index.html`. Keep the
+`files/` folder next to it. On Windows choose a short extraction path such as
+`C:/lisa`. Do not send the original `run/` folder. Check the report for
+sensitive labels and data before sharing it; export does not anonymise it.
 
 ## Continue with your own data
+
+[Analysis workflow for R and RStudio](https://github.com/DBM-OlmedaLab/lisaR/blob/v1.1.1/skills/lisa-r-analysis/SKILL.md)
 
 1. [Get started](https://olmedalab.org/lisaR/reader/get-started.html?lang=en)
 2. [Riaz](https://olmedalab.org/lisaR/reader/riaz-example.html?lang=en)
@@ -127,10 +148,6 @@ some of its file paths are too long for Windows.
 7. [Dictionaries](https://olmedalab.org/lisaR/reader/dictionaries.html?lang=en)
 8. [Troubleshooting](https://olmedalab.org/lisaR/reader/troubleshooting.html?lang=en)
 9. [Licence and citation](https://olmedalab.org/lisaR/reader/licence-citation.html?lang=en)
-
-If you work with a coding assistant that reads `SKILL.md` files, the
-[lisa-r-analysis skill](skills/lisa-r-analysis/SKILL.md) tells it how to
-install this release, run an analysis and check the report.
 
 ## Licence and citation
 

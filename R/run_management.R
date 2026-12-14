@@ -762,9 +762,66 @@ lisa_new_run_id <- function(contract) {
   paste0("run-", format(Sys.time(), "%Y%m%dT%H%M%S"), "-", substr(lisa_sha256_text(paste(contract, stats::runif(1), sep = "|")), 1L, 12L))
 }
 
+# The sealed run keeps its own relative coordinates. The outer page is the
+# full overview (not a redirect), with its links based at the sealed copy.
+# This is the only file repeated; figures, tables and recipes are not copied.
+lisa_run_cover <- function(run) {
+  path <- file.path(run, "report_index.html")
+  if (!file.exists(path) || dir.exists(path))
+    stop("LISA-RUN-REPORT-002 missing overview document.", call. = FALSE)
+  src <- readBin(path, "raw", n = file.size(path))
+  html <- rawToChar(src)
+  if (!grepl("<head>", html, fixed = TRUE, useBytes = TRUE))
+    stop("LISA-RUN-REPORT-002 invalid overview document.", call. = FALSE)
+  html <- sub("<strong>Sharing this report</strong>",
+              "<strong>Private run &middot; do not share this folder</strong>",
+              html, fixed = TRUE, useBytes = TRUE)
+  charToRaw(sub("<head>", '<head><base href="run/report_index.html">',
+                html, fixed = TRUE, useBytes = TRUE))
+}
+
+lisa_nested_run <- function(root) {
+  dir.exists(file.path(root, "run")) &&
+    file.exists(file.path(root, "run", "run_manifest.tsv"))
+}
+
+lisa_cover_findings <- function(root) {
+  entries <- list.files(root, all.files = TRUE, no.. = TRUE)
+  if (!setequal(entries, c("report_index.html", "run")))
+    return("unexpected_report_root_contents")
+  good <- tryCatch({
+    path <- file.path(root, "report_index.html")
+    identical(digest::digest(lisa_run_cover(file.path(root, "run")),
+                             algo = "sha256", serialize = FALSE),
+              lisa_sha256_file(path))
+  }, error = function(e) FALSE)
+  if (!good) return("report_index_mismatch")
+  character()
+}
+
+# Resolve only at reader boundaries. Internal ledgers, scientific contracts
+# and extensions continue to use paths relative to the original run tree.
+lisa_run_contents <- function(root) {
+  if (!lisa_nested_run(root)) return(root)
+  problems <- lisa_cover_findings(root)
+  if (length(problems))
+    stop("LISA-RUN-REPORT-003 ", problems[[1L]], call. = FALSE)
+  file.path(root, "run")
+}
+
+# A derived run or an Explore workspace must stay outside the whole package,
+# even when the caller supplied its inner run directory explicitly.
+lisa_run_boundary <- function(root) {
+  if (identical(basename(root), "run") &&
+      file.exists(file.path(dirname(root), "report_index.html")) &&
+      lisa_nested_run(dirname(root))) return(dirname(root))
+  root
+}
+
 lisa_transaction_begin <- function(output_dir, contract, run_id = NULL,
                                    resume = FALSE,
-                                   artifact_kind = c("scientific_run", "plan")) {
+                                   artifact_kind = c("scientific_run", "plan"),
+                                   report_folder = FALSE) {
   lisa_assert_resume_disabled(resume)
   artifact_kind <- match.arg(artifact_kind)
   # Validate before resolving or creating the destination parent. An
@@ -805,6 +862,8 @@ lisa_transaction_begin <- function(output_dir, contract, run_id = NULL,
     )
   }
   staging <- lisa_run_root(staging)
+  promotion_root <- staging
+  if (isTRUE(report_folder)) staging <- lisa_run_root(file.path(staging, "run"))
   old_root <- getOption("lisaR.run_root", NULL); options(lisaR.run_root = staging)
   on.exit(options(lisaR.run_root = old_root), add = TRUE)
   write_lisa_tsv(data.frame(key = names(contract), value = unname(contract), stringsAsFactors = FALSE), file.path(staging, "run_contract.tsv"))
@@ -829,6 +888,8 @@ lisa_transaction_begin <- function(output_dir, contract, run_id = NULL,
     run_id = run_id,
     output_dir = output_dir,
     staging_dir = staging,
+    promotion_root = promotion_root,
+    content_dir = if (isTRUE(report_folder)) file.path(output_dir, "run") else output_dir,
     lock = lock,
     contract = contract,
     artifact_kind = artifact_kind
@@ -842,8 +903,8 @@ lisa_transaction_begin <- function(output_dir, contract, run_id = NULL,
 lisa_transaction_event <- function(tx, event, detail = "") {
   event_dir <- if (dir.exists(tx$staging_dir)) {
     lisa_existing_run_root(tx$staging_dir)
-  } else if (dir.exists(tx$output_dir)) {
-    lisa_existing_run_root(tx$output_dir)
+  } else if (dir.exists(tx$content_dir)) {
+    lisa_existing_run_root(tx$content_dir)
   } else {
     return(invisible(tx))
   }
@@ -1010,6 +1071,12 @@ lisa_validate_built_run_manifest <- function(run_dir, manifest) {
 #' @keywords internal
 verify_run <- function(run_dir, workers = 1L) {
   run_dir <- lisa_assert_run_tree_safe(run_dir)
+  if (lisa_nested_run(run_dir)) {
+    result <- verify_run(file.path(run_dir, "run"), workers = workers)
+    result$findings <- unique(c(result$findings, lisa_cover_findings(run_dir)))
+    if (length(result$findings)) result$gate <- "FAIL"
+    return(result)
+  }
   manifest_path <- file.path(run_dir, "run_manifest.tsv")
   plan_status_path <- file.path(run_dir, "lisa_plan_status.tsv")
   findings <- character()
@@ -1113,7 +1180,7 @@ lisa_transaction_promote <- function(tx, workers = 1L) {
   # successful promoted run contains paths to a directory that no longer
   # exists.
   lisa_assert_run_tree_safe(tx$staging_dir)
-  lisa_rebase_run_text_paths(tx$staging_dir, tx$staging_dir, tx$output_dir)
+  lisa_rebase_run_text_paths(tx$staging_dir, tx$staging_dir, tx$content_dir)
   # All scientific workers have joined before promotion.  Only this serial
   # coordinator may remove the shared diagnostics root, eliminating the race
   # caused by child-level root cleanup while also preventing diagnostic debris
@@ -1130,13 +1197,22 @@ lisa_transaction_promote <- function(tx, workers = 1L) {
   # completed-run verifier and should not be invoked by promotion.
   check <- lisa_validate_built_run_manifest(tx$staging_dir, manifest)
   if (!identical(check$gate, "PASS")) stop("LISA-RUN-004 validation gate failed: ", paste(check$findings, collapse = "; "), call. = FALSE)
+  if (!identical(tx$promotion_root, tx$staging_dir)) {
+    cover <- lisa_run_cover(tx$staging_dir)
+    lisa_guarded_write(file.path(tx$promotion_root, "report_index.html"),
+      function(path) writeBin(cover, path), run_root = tx$promotion_root, overwrite = FALSE)
+    if (length(lisa_cover_findings(tx$promotion_root)))
+      stop("LISA-RUN-REPORT-003 cannot validate report entry point.", call. = FALSE)
+    paths <- list.files(tx$promotion_root, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+    lisa_assert_portable_path(file.path(tx$output_dir, paths))
+  }
   lisa_transaction_event(tx, if (is_plan) "plan_validated" else "validated")
   lisa_assert_run_tree_safe(tx$staging_dir)
   lisa_managed_destination(tx$output_dir, create_parent = FALSE)
   if (lisa_path_entry_exists(tx$output_dir)) stop("LISA-RUN-005 final output directory already exists and is immutable.", call. = FALSE)
   promotion_error <- NULL
   promoted <- tryCatch({
-    lisa_promote_managed_directory(tx$staging_dir, tx$output_dir)
+    lisa_promote_managed_directory(tx$promotion_root, tx$output_dir)
     TRUE
   }, error = function(error) {
     promotion_error <<- error
@@ -1356,6 +1432,10 @@ lisa_product_plan <- function(evidence, run_gene_level = FALSE, run_kegg_maps = 
 # States are a projection of immutable events plus verified artifacts; callers
 # must not infer completion merely from a directory being present.
 lisa_run_state <- function(run_dir) {
+  if (lisa_nested_run(run_dir)) {
+    if (!identical(verify_run(run_dir)$gate, "PASS")) return("failed")
+    return("completed")
+  }
   events <- if (file.exists(file.path(run_dir, "run_events.tsv"))) read_lisa_tsv(file.path(run_dir, "run_events.tsv")) else data.frame()
   if (!nrow(events)) return("not_started")
   if (any(events$event == "plan_promoted")) return("planned")

@@ -60,13 +60,9 @@ library(lisaR)
 packageVersion("lisaR")
 ```
 
-R prints the version number, for example `[1] ‘1.1.0’`. It should match the
+R prints the version number, for example `[1] ‘1.1.1’`. It should match the
 latest release on the
 [lisaR releases page](https://github.com/DBM-OlmedaLab/lisaR/releases).
-
-If you work with a coding assistant that reads `SKILL.md` files, the
-[lisa-r-analysis skill](https://github.com/DBM-OlmedaLab/lisaR/tree/main/skills/lisa-r-analysis)
-tells it how to install lisaR, run an analysis and check the report.
 
 ## Make your first report
 

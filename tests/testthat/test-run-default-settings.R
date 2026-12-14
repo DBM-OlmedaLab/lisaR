@@ -77,9 +77,14 @@ test_that("simple contact options map to the generated study and run end to end"
     output_dir = file.path(project, "on"), gene_contacts = TRUE)))
   expect_identical(run$gate, "PASS")
   expect_identical(jsonlite::read_json(run$config_path)$gene_contacts, list(enabled = TRUE))
-  units <- lisa_gene_contacts_catalog(run$output_dir)
+  expect_setequal(list.files(run$output_dir), c("report_index.html", "run"))
+  expect_identical(run$report_index, file.path(run$output_dir, "report_index.html"))
+  expect_true(all(file.exists(run$reports$path[run$reports$exists])))
+  expect_identical(verify_lisa_run(run$output_dir)$gate, "PASS")
+  private <- file.path(run$output_dir, "run")
+  units <- lisa_gene_contacts_catalog(private)
   expect_identical(units$analysis_id, "A")
-  expect_true(all(file.exists(file.path(run$output_dir, units$path,
+  expect_true(all(file.exists(file.path(private, units$path,
     lisa_gene_contacts_required_files()))))
 
   args$de$B <- file.path(project, cfg$single_de[[2L]]$de_path)

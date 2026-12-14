@@ -191,11 +191,14 @@ test_that("installed sample project is a real offline full run", {
   Sys.setenv(NCPUS = "1")
   result <- suppressWarnings(run_lisa(config))
   check <- verify_lisa_run(result$output_dir)
-  expect_lisa_parallel_contract(result$output_dir, workers_requested = 4L)
+  expect_setequal(list.files(result$output_dir, all.files = TRUE, no.. = TRUE),
+                  c("report_index.html", "run"))
+  private <- file.path(result$output_dir, "run")
+  expect_lisa_parallel_contract(private, workers_requested = 4L)
   expect_identical(check$gate, "PASS")
-  code_ledger <- file.path(result$output_dir, "code_identity.tsv")
+  code_ledger <- file.path(private, "code_identity.tsv")
   run_manifest <- utils::read.delim(
-    file.path(result$output_dir, "run_manifest.tsv"),
+    file.path(private, "run_manifest.tsv"),
     check.names = FALSE, stringsAsFactors = FALSE
   )
   expect_true(file.exists(code_ledger))
@@ -205,25 +208,25 @@ test_that("installed sample project is a real offline full run", {
     lisaR:::lisa_sha256_file(code_ledger)
   )
   expect_true(file.exists(file.path(result$output_dir, "report_index.html")))
-  expect_true(file.exists(file.path(result$output_dir, "report_output_policy.tsv")))
+  expect_true(file.exists(file.path(private, "report_output_policy.tsv")))
   # ONE run, ONE report, ONE output_dir: the FULL products live in this run's
   # artifacts/ and are sealed by the same run manifest (no sibling folders).
   expect_null(result$extension_output_dir)
   expect_false(dir.exists(paste0(result$output_dir, "-full-report")))
   expect_false(dir.exists(paste0(result$output_dir, "-kegg-maps")))
-  expect_true(dir.exists(file.path(result$output_dir, "artifacts")))
-  metadata <- utils::read.delim(file.path(result$output_dir, "lisa_pipeline_metadata.tsv"),
+  expect_true(dir.exists(file.path(private, "artifacts")))
+  metadata <- utils::read.delim(file.path(private, "lisa_pipeline_metadata.tsv"),
     check.names = FALSE, stringsAsFactors = FALSE)
   expect_identical(metadata$value[metadata$key == "report_mode"], "full")
   cover <- paste(readLines(file.path(result$output_dir, "report_index.html"), warn = FALSE), collapse = "\n")
   expect_match(cover, "Full LISA report", fixed = TRUE)
-  single_page <- paste(readLines(file.path(result$output_dir, "report_pages", "single_de.html"),
+  single_page <- paste(readLines(file.path(private, "report_pages", "single_de.html"),
     warn = FALSE), collapse = "\n")
   expect_gt(lengths(regmatches(single_page, gregexpr("<h2>FULL figures</h2>", single_page, fixed = TRUE))), 0L)
-  post_writer <- utils::read.delim(file.path(result$output_dir, "post_lisa_status.tsv"),
+  post_writer <- utils::read.delim(file.path(private, "post_lisa_status.tsv"),
     check.names = FALSE, stringsAsFactors = FALSE)
   expect_equal(sum(post_writer$stage == "root_html_report"), 1L)
-  extension_ledger <- file.path(result$output_dir, "artifacts", "code_identity.tsv")
+  extension_ledger <- file.path(private, "artifacts", "code_identity.tsv")
   expect_true(file.exists(extension_ledger))
   expect_true("artifacts/code_identity.tsv" %in% run_manifest$path)
   expect_identical(
@@ -244,7 +247,7 @@ test_that("installed sample project is a real offline full run", {
       full.names = TRUE
     ),
     list.files(
-      file.path(result$output_dir, "artifacts"), pattern = "_recipe[.]R$",
+      file.path(private, "artifacts"), pattern = "_recipe[.]R$",
       recursive = TRUE, full.names = TRUE
     )
   )
@@ -375,7 +378,7 @@ test_that("installed sample project is a real offline full run", {
   expect_false(grepl(
     expected_definitions[["lisa_heatmap_num"]], tampered_code, fixed = TRUE
   ))
-  member_root <- file.path(result$output_dir, "outputs", "single_de", "response_a",
+  member_root <- file.path(private, "outputs", "single_de", "response_a",
     "collection_GOBP-C2", "plots")
   member_png <- list.files(member_root, pattern = "[.]png$", recursive = TRUE, full.names = TRUE)
   member_source <- list.files(member_root, pattern = "_source[.]tsv$", recursive = TRUE, full.names = TRUE)
@@ -385,7 +388,7 @@ test_that("installed sample project is a real offline full run", {
   # The default member plots and their recipes are replaced by evidence.
   # Their optional extension and the new evidence recipes are checked below.
   expect_false(any(grepl("GSEA_category_pathways", member_recipe, fixed = TRUE)))
-  extension_files <- list.files(file.path(result$output_dir, "artifacts"),
+  extension_files <- list.files(file.path(private, "artifacts"),
     recursive = TRUE, full.names = FALSE)
   # GeneCards are a requested FULL product, so the extension carries them.
   # Each card is a complete triplet: figure, its saved source and its recipe.
@@ -405,11 +408,11 @@ test_that("installed sample project is a real offline full run", {
   # Every gene_cards file belongs to one of the three triplet roles.
   expect_length(gene_card_files, 3L * length(card_stems$png))
   expect_true(any(grepl("member_gene_sets", extension_files, fixed = TRUE)))
-  evidence_root <- file.path(result$output_dir, "report_pages", "evidence")
+  evidence_root <- file.path(private, "report_pages", "evidence")
   evidence_pages <- list.files(evidence_root, pattern = "^index[.]html$",
     recursive = TRUE, full.names = TRUE)
   expect_length(evidence_pages, 8L)
-  navigation_root <- file.path(result$output_dir, "report_pages", "category_navigation")
+  navigation_root <- file.path(private, "report_pages", "category_navigation")
   navigation_pages <- list.files(navigation_root,
     pattern = "^index[.]html$", recursive = TRUE, full.names = TRUE)
   # Analyses/Contrasts navigation parity: category evidence exists only per
@@ -440,7 +443,7 @@ test_that("installed sample project is a real offline full run", {
   }
   # The contrast navigation scope carries no category-evidence page of its own.
   expect_false("response_a_vs_b_response_profiles" %in% evidence_scopes)
-  expect_true(file.exists(file.path(result$output_dir, "report_pages", "gene_evidence", "index.html")))
+  expect_true(file.exists(file.path(private, "report_pages", "gene_evidence", "index.html")))
   expect_true(any(grepl("GSEA_lollipop_direction_stats.png", member_png, fixed = TRUE)))
   expect_true(any(grepl("GSEA_pathway_dotplot.png", member_png, fixed = TRUE)))
   expect_false(any(grepl("ORA", member_png, fixed = TRUE)))
@@ -449,7 +452,7 @@ test_that("installed sample project is a real offline full run", {
     expect_true(file.exists(file.path(dirname(page), "tables", "categories.tsv")))
     expect_true(file.exists(file.path(dirname(page), "reproduce_category_evidence.R")))
   }
-  post_status <- utils::read.delim(file.path(result$output_dir, "post_lisa_status.tsv"))
+  post_status <- utils::read.delim(file.path(private, "post_lisa_status.tsv"))
   evidence_status <- post_status[post_status$stage == "single_de_category_evidence", ]
   expect_equal(nrow(evidence_status), 8L)
   expect_true(all(evidence_status$status == "completed"))
@@ -467,7 +470,7 @@ test_that("installed sample project is a real offline full run", {
       grepl("[.]png$", extension_files)
   ]
   contrast_status <- utils::read.delim(
-    file.path(result$output_dir, "contrast_status.tsv"),
+    file.path(private, "contrast_status.tsv"),
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
@@ -490,7 +493,7 @@ test_that("installed sample project is a real offline full run", {
   # categories for which neither side crosses the configured GSEA FDR cutoff.
   expect_length(contrast_profiles, nrow(contrast_rows))
   contrast_profile_sources <- list.files(
-    file.path(result$output_dir, "artifacts"),
+    file.path(private, "artifacts"),
     pattern = "_source[.]tsv$", recursive = TRUE, full.names = TRUE
   )
   contrast_profile_sources <- contrast_profile_sources[

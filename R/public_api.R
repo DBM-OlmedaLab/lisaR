@@ -582,7 +582,7 @@ run_lisa_de <- function(input, output_dir, comparison_name = NULL,
 #' cfg$report$formats <- list(png = FALSE, svg = FALSE, pdf = FALSE)
 #' yaml::write_yaml(cfg, config)
 #' result <- run_lisa(config)
-#' analyses <- utils::read.delim(file.path(result$output_dir, "single_de_status.tsv"))
+#' analyses <- utils::read.delim(file.path(result$output_dir, "run", "single_de_status.tsv"))
 #' contrast <- run_lisa_contrast(
 #'   contrast_a = analyses$output_dir[analyses$analysis_id == "response_a" &
 #'                                     analyses$collection == "GOBP-C2"],

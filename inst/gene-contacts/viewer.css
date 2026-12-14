@@ -140,3 +140,12 @@ main.supercategory-card > .toolbar > :not(:first-child) { display: none; }
 
 .de-value { white-space: nowrap; overflow-wrap: normal; }
 .de-unavailable { color: #647483; }
+
+.shared-list .contact-line {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline;
+  gap: .15rem 1rem; vertical-align: top; width: calc(100% - 1.65rem);
+  font-weight: 400; font-variant-numeric: tabular-nums;
+}
+.shared-list .contact-line strong { flex: 0 0 7rem; overflow-wrap: anywhere; }
+.shared-list .contact-line .de-value { min-width: 7rem; }
+.shared-list .contact-line > span:last-child { color: #435b6c; }

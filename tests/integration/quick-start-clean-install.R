@@ -46,7 +46,10 @@ estimate <- plan_lisa_outputs(config)
 stopifnot(identical(estimate$summary$mode, "standard"))
 result <- suppressWarnings(run_lisa(config))
 check <- verify_lisa_run(result$output_dir)
-parallel_path <- file.path(result$output_dir, "parallel_execution.tsv")
+stopifnot(setequal(list.files(result$output_dir, all.files = TRUE, no.. = TRUE),
+                   c("report_index.html", "run")))
+run_root <- file.path(result$output_dir, "run")
+parallel_path <- file.path(run_root, "parallel_execution.tsv")
 if (!file.exists(parallel_path)) {
   stop("Quick Start did not record parallel_execution.tsv.", call. = FALSE)
 }
@@ -82,12 +85,12 @@ if (identical(runtime_platform, "linux")) {
 stopifnot(
   identical(check$gate, "PASS"),
   file.exists(file.path(result$output_dir, "report_index.html")),
-  file.exists(file.path(result$output_dir, "report_output_policy.tsv")),
+  file.exists(file.path(run_root, "report_output_policy.tsv")),
   is.null(result$extension_output_dir),
   !dir.exists(paste0(result$output_dir, "-full-report")),
   !dir.exists(paste0(result$output_dir, "-kegg-maps"))
 )
-metadata <- utils::read.delim(file.path(result$output_dir, "lisa_pipeline_metadata.tsv"),
+metadata <- utils::read.delim(file.path(run_root, "lisa_pipeline_metadata.tsv"),
   check.names=FALSE, stringsAsFactors=FALSE)
 stopifnot(identical(metadata$value[metadata$key=="report_mode"], "standard"))
 cat("LISA_QUICK_START_GATE=PASS\n")

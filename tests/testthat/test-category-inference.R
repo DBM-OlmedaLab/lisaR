@@ -191,3 +191,20 @@ test_that("saved inference is copy-only, validates source bytes and reseals hone
   expect_error(add_lisa_category_inference(origin, file.path(root, "rejected")), "Source run failed integrity")
   expect_false(dir.exists(file.path(root, "rejected")))
 })
+
+test_that("a single result per hypothesis preserves ordering and missing raw P", {
+  x <- data.frame(collection = "GOBP-C2", pathway = c("b", "c", "a", "omit"),
+    hypothesis_id = c("h2", "h3", "h1", "h0"),
+    eligible_for_gsea = c(TRUE, TRUE, TRUE, FALSE),
+    pval = c(NA_real_, 0, .35, .005), NES = c(1, -2, 0, 3))
+  a <- data.frame(collection = x$collection, pathway = x$pathway, category_id = "C")
+  cts <- data.frame(collection = "GOBP-C2", category_id = "C", category_display_name = "C")
+  expected <- data.frame(hypothesis_id = c("h1", "h2", "h3"),
+    p_for_inference = c(.35, 1, 0), n_collection_results = rep(1L, 3L),
+    n_missing_raw_p = c(0L, 1L, 0L), pathway = c("a", "b", "c"),
+    collections = rep("GOBP-C2", 3L))
+  for (i in list(1:4, 4:1))
+    expect_identical(lisaR:::lisa_category_inference(x[i, ], a, cts)$family, expected)
+  x$eligible_for_gsea <- FALSE
+  expect_identical(lisaR:::lisa_category_inference(x, a, cts)$family, expected[FALSE, ])
+})

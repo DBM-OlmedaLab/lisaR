@@ -14,17 +14,18 @@ export_lisa_report(
 )
 }
 \arguments{
-\item{run_dir}{Directory of a finished lisaR run; it must contain
-\code{report_index.html} and \code{shareable_report_manifest.tsv}.}
+\item{run_dir}{Directory of a finished lisaR run, with its shareable
+manifest in \verb{run/} or at the root for older runs.}
 
 \item{destination}{Directory to create for the export. It must not exist.}
 
 \item{name}{Name of the report folder inside \code{destination} and of the ZIP
-file. Up to 40 letters, digits, \verb{_} or \code{-}.}
+file. Use up to 40 letters, digits, \verb{_} or \code{-}; avoid reserved device
+names and a leading hyphen.}
 
-\item{max_path}{Maximum number of characters of any path inside the report
-folder. The default, 120, leaves room for the folder where the archive is
-extracted within the 260-character Windows limit.}
+\item{max_path}{Maximum length of each ZIP entry in UTF-16 units, including
+the report folder name. The default (120) leaves room for the extraction
+directory. Use a short destination on Windows.}
 
 \item{zip}{If \code{TRUE}, also create \verb{<destination>/<name>.zip}. Requires a
 \code{zip} program (see \code{\link[utils:zip]{utils::zip()}}).}
@@ -42,15 +43,15 @@ opens correctly after it is moved to another computer, and optionally packs
 it into a ZIP archive.
 }
 \details{
-A run keeps long, descriptive file names. Windows cannot extract or open a
+A run keeps long, descriptive file names. Some Windows tools cannot open a
 file whose full path exceeds 260 characters, so a report copied from Linux
 may lose figures and tables, and a page opened directly inside a ZIP file
 cannot reach the rest of the report. \code{export_lisa_report()}:
 \itemize{
 \item copies only the files listed in \code{shareable_report_manifest.tsv}, after
 checking their SHA-256 checksums;
-\item moves every file whose path inside the report folder is longer than
-\code{max_path} characters to a short, unique name under \verb{x/} and rewrites all
+\item moves every file whose archive path is longer than
+\code{max_path} UTF-16 units to a short, unique name under \verb{files/x/} and rewrites all
 references to it in the HTML, JavaScript, JSON, SVG, TSV and R files;
 \item adds to every page a red notice that appears only when the page cannot
 find its companion files (for example, when it is opened inside the ZIP);
@@ -59,7 +60,7 @@ moved file remains and that all paths fit the budget, then writes a new
 manifest, an export map, a \code{README_FIRST.txt} and the ZIP archive.
 }
 
-Scientific tables and figures are copied byte for byte. The run itself is
+Only text references and page notices change. The run itself is
 not modified.
 }
 \examples{

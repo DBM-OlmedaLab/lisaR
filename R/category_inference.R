@@ -65,14 +65,27 @@ lisa_category_inference <- function(ledger, assignments, categories, alpha = .05
   family <- data.frame(hypothesis_id = ids, p_for_inference = numeric(length(ids)),
     n_collection_results = integer(length(ids)), n_missing_raw_p = integer(length(ids)),
     pathway = character(length(ids)), collections = character(length(ids)), stringsAsFactors = FALSE)
-  groups <- split(seq_len(nrow(x)), x$hypothesis_id)
-  for (i in seq_along(ids)) {
-    z <- x[groups[[ids[[i]]]], , drop = FALSE]
-    family$p_for_inference[[i]] <- max(z$p_for_inference)
-    family$n_collection_results[[i]] <- nrow(z)
-    family$n_missing_raw_p[[i]] <- sum(!z$raw_p_available)
-    family$pathway[[i]] <- paste(sort(unique(z$pathway)), collapse = ";")
-    family$collections[[i]] <- paste(sort(unique(z$collection)), collapse = ";")
+  # With one result per hypothesis there is nothing to aggregate. Keep the
+  # canonical order and the same column types as in the multi-collection case.
+  if (length(ids) == nrow(x) && is.character(x$hypothesis_id) &&
+      is.character(x$pathway) && is.character(x$collection) &&
+      !anyNA(x$pathway) && !anyNA(x$collection)) {
+    idx <- match(ids, x$hypothesis_id)
+    family$p_for_inference <- as.numeric(x$p_for_inference[idx])
+    family$n_collection_results <- rep.int(1L, length(ids))
+    family$n_missing_raw_p <- as.integer(!x$raw_p_available[idx])
+    family$pathway <- unname(x$pathway[idx])
+    family$collections <- unname(x$collection[idx])
+  } else {
+    groups <- split(seq_len(nrow(x)), x$hypothesis_id)
+    for (i in seq_along(ids)) {
+      z <- x[groups[[ids[[i]]]], , drop = FALSE]
+      family$p_for_inference[[i]] <- max(z$p_for_inference)
+      family$n_collection_results[[i]] <- nrow(z)
+      family$n_missing_raw_p[[i]] <- sum(!z$raw_p_available)
+      family$pathway[[i]] <- paste(sort(unique(z$pathway)), collapse = ";")
+      family$collections[[i]] <- paste(sort(unique(z$collection)), collapse = ";")
+    }
   }
   # pmax across stochastic reruns of the SAME null is valid under arbitrary
   # dependence. Replacing unavailable eligible p-values by 1 avoids selecting

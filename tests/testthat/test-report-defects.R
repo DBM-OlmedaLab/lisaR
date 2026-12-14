@@ -9,6 +9,13 @@ test_that("expanded reports remain portable and detect later tampering", {
   page <- file.path(built$dir, built$bundle$attached_pages[[1]])
   old <- readBin(page, "raw", n = file.info(page)$size)
   on.exit(writeBin(old, page), add = TRUE)
+  sharing <- file.path(built$dir, "shareable_report_manifest.tsv")
+  saved <- readBin(sharing, "raw", n = file.size(sharing))
+  on.exit(writeBin(saved, sharing), add = TRUE)
+  cat("\n", file = sharing, append = TRUE)
+  expect_error(export_lisa_report(built$dir, tempfile("changed-list-"), zip = FALSE),
+               "LISA-EXPORT-005")
+  writeBin(saved, sharing)
   cat("tampered", file = page, append = TRUE)
   expect_error(export_lisa_report(built$dir, tempfile("tampered-"), zip = FALSE),
                "LISA-EXPORT-005")

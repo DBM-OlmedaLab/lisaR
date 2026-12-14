@@ -526,8 +526,10 @@ lisa_nes_save_figure <- function(plot, output_path, settings) {
   context <- settings$render_context
   if (is.null(settings$presentation_version)) {
     device <- switch(ext, png = "png", pdf = grDevices::pdf, svg = grDevices::svg)
-    ggplot2::ggsave(output_path, plot, device = device, width = settings$width,
-      height = settings$height, dpi = settings$dpi, limitsize = FALSE, bg = "white")
+    lisa_guarded_write(output_path, function(target) {
+      ggplot2::ggsave(target, plot, device = device, width = settings$width,
+        height = settings$height, dpi = settings$dpi, limitsize = FALSE, bg = "white")
+    })
     return(invisible(output_path))
   }
   if (!identical(context$profile, "fresh_r_process_v1") || !identical(context$png_device, "cairo"))
@@ -536,15 +538,12 @@ lisa_nes_save_figure <- function(plot, output_path, settings) {
   # figure therefore starts in a separate R process, both at origin and replay.
   # No global options, other devices or caller jobs are changed.
   folder <- tempfile("lisa-nes-device-")
-  dir.create(folder)
+  dir.create(folder, mode = "0700")
   on.exit(unlink(folder, recursive = TRUE), add = TRUE)
   bundle <- file.path(folder, "figure.rds")
   paths <- file.path(folder, "libraries.rds")
   script <- file.path(folder, "render.R")
   log <- file.path(folder, "render.log")
-  saveRDS(.libPaths(), paths)
-  saveRDS(list(plot = plot, settings = settings,
-    output = normalizePath(output_path, winslash = "/", mustWork = FALSE), format = ext), bundle)
   writeLines(c(
     "args <- commandArgs(trailingOnly = TRUE)",
     ".libPaths(readRDS(args[[1L]]))",
@@ -556,10 +555,15 @@ lisa_nes_save_figure <- function(plot, output_path, settings) {
   ), script)
   executable <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
   if (!file.exists(executable)) stop("The pinned Rscript executable is unavailable.", call. = FALSE)
-  status <- system2(executable, args = c("--vanilla", shQuote(script), shQuote(paths), shQuote(bundle)),
-    stdout = log, stderr = log)
-  if (!identical(status, 0L) || !file.exists(output_path))
-    stop("Isolated NES figure rendering failed: ", paste(readLines(log, warn = FALSE), collapse = "\n"), call. = FALSE)
+  lisa_guarded_write(output_path, function(target) {
+    saveRDS(.libPaths(), paths)
+    saveRDS(list(plot = plot, settings = settings,
+      output = normalizePath(target, winslash = "/", mustWork = FALSE), format = ext), bundle)
+    status <- system2(executable, args = c("--vanilla", shQuote(script), shQuote(paths), shQuote(bundle)),
+      stdout = log, stderr = log)
+    if (!identical(status, 0L) || !file.exists(target))
+      stop("Isolated NES figure rendering failed: ", paste(readLines(log, warn = FALSE), collapse = "\n"), call. = FALSE)
+  })
   invisible(output_path)
 }
 
@@ -581,7 +585,7 @@ render_lisa_category_nes_variants <- function(prepared, output_dir,
   dimensions <- c(width, height, dpi)
   if (length(dimensions) != 3L || any(!is.finite(dimensions) | dimensions <= 0))
     stop("Invalid NES-variant dimensions.", call. = FALSE)
-  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  lisa_guarded_dir_create(output_dir)
   results <- lapply(plot_sets, function(plot_set) {
   selected <- lisa_nes_select_plot_set(prepared, plot_set)
   selected_prefix <- if (plot_set == "all") prefix else paste0(prefix, "_", plot_set)
@@ -591,14 +595,18 @@ render_lisa_category_nes_variants <- function(prepared, output_dir,
     value <- stored_source[[field]]
     stored_source[[field]] <- ifelse(is.na(value), "", formatC(value, format = "g", digits = 17))
   }
-  utils::write.table(lisa_tsv_safe_fields(stored_source), source_path, sep = "\t", row.names = FALSE,
-    quote = TRUE, na = "", fileEncoding = "UTF-8")
+  lisa_guarded_write(source_path, function(target) {
+    utils::write.table(lisa_tsv_safe_fields(stored_source), target, sep = "\t", row.names = FALSE,
+      quote = TRUE, na = "", fileEncoding = "UTF-8")
+  })
   rows <- lapply(variants, function(variant) {
     settings <- selected$metadata
     settings$variant <- variant; settings$width <- width; settings$height <- height; settings$dpi <- dpi
     settings$source_sha256 <- digest::digest(file = source_path, algo = "sha256")
     settings_path <- file.path(output_dir, paste0(selected_prefix, "_", variant, "_settings.json"))
-    jsonlite::write_json(settings, settings_path, auto_unbox = TRUE, pretty = TRUE, digits = NA)
+    lisa_guarded_write(settings_path, function(target) {
+      jsonlite::write_json(settings, target, auto_unbox = TRUE, pretty = TRUE, digits = NA)
+    })
     p <- plot_lisa_category_nes_variant(selected, variant)
     files <- vapply(formats, function(format) {
       path <- file.path(output_dir, paste0(selected_prefix, "_", variant, ".", format))

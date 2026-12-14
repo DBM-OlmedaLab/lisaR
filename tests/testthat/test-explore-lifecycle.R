@@ -361,7 +361,7 @@ explore_g1_presentation <- function(categories, route) {
 test_that("a real category sheet gets the block inside the open category's section", {
   run <- explore_fixture_run()
   route <- explore_attach_route()
-  page <- file.path(run, route)
+  page <- file.path(lisaR:::lisa_run_contents(run), route)
   expect_true(file.exists(page))
   html <- paste(readLines(page, warn = FALSE), collapse = "\n")
 
@@ -400,7 +400,7 @@ test_that("a real category sheet gets the block inside the open category's secti
 test_that("the collection navigator fallback shows every category and hides none", {
   run <- explore_fixture_run()
   route <- "report_pages/category_navigation/response_a/GOBP-C2/index.html"
-  html <- paste(readLines(file.path(run, route), warn = FALSE), collapse = "\n")
+  html <- paste(readLines(file.path(lisaR:::lisa_run_contents(run), route), warn = FALSE), collapse = "\n")
   expect_false(lisaR:::lisa_explore_presentation_scoped(html))
 
   attached <- lisaR:::lisa_explore_presentation_attach_html(
@@ -414,7 +414,7 @@ test_that("the collection navigator fallback shows every category and hides none
 })
 
 test_that("the attachment route is the category sheet, with the navigator as fallback", {
-  run <- explore_fixture_run()
+  run <- lisaR:::lisa_run_contents(explore_fixture_run())
   request <- explore_g1_request("SYN_SIGNAL")
   resolved <- lisaR:::lisa_explore_attachment(request, run)
   expect_identical(resolved$route, explore_attach_route())

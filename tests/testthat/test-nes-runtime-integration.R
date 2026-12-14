@@ -109,6 +109,51 @@ test_that("single runtime selection writes only chosen variants without changing
     "A", "GOBP-C2", "semantic", "clean", "tiff")$status, "not_requested_supported_format")
 })
 
+test_that("NES products use private Unix modes without changing Windows behaviour", {
+  skip_if_not_installed("ggplot2")
+  fixture <- nes_runtime_fixture()
+  prepared <- lisaR:::lisa_prepare_category_nes_variants(fixture$a$summary, fixture$a$members, .05)
+  dirs <- lisaR:::make_output_dirs(file.path(fixture$root, "private-modes"))
+  got <- lisaR:::lisa_write_runtime_nes_variants(prepared, dirs, "A", "GOBP-C2", "semantic",
+    "direction", "png")
+  folder <- file.path(dirname(dirs$plots), "plots", "category_nes")
+  if (.Platform$OS.type != "windows") {
+    expect_identical(as.integer(file.info(folder)$mode), as.integer(as.octmode("0700")))
+    files <- file.path(folder, basename(unlist(got[c("path", "source", "settings", "recipe")],
+      use.names = FALSE)))
+    expect_true(all(file.exists(files)))
+    expect_true(all(vapply(files, function(path) {
+      identical(as.integer(file.info(path)$mode), as.integer(as.octmode("0600")))
+    }, logical(1L))))
+  }
+})
+
+test_that("category pathway recipes are relative to the run for relative and absolute destinations", {
+  skip_if_not_installed("ggplot2")
+  fixture <- nes_runtime_fixture()
+  old_wd <- getwd()
+  on.exit(setwd(old_wd), add = TRUE)
+  setwd(fixture$root)
+  observed <- lapply(c("relative", "absolute"), function(kind) {
+    run <- file.path(fixture$root, paste0("pathways-", kind))
+    dir.create(run)
+    destination <- file.path(run, "plots", "category_pathways")
+    if (kind == "relative") destination <- file.path("pathways-relative", "plots", "category_pathways")
+    manifest <- lisaR:::write_lisa_gsea_category_pathway_plots(
+      fixture$a$members, fixture$a$summary, gsea_padj_cutoff = .05,
+      plot_order = "supracategory", output_dir = destination, plot_formats = "png",
+      source_data = TRUE, recipes = TRUE)
+    list(run = run, manifest = manifest)
+  })
+  for (item in observed) {
+    expect_true(all(nzchar(item$manifest$recipe_r)))
+    expect_true(all(!grepl("^/|^[A-Za-z]:", item$manifest$recipe_r)))
+    expect_true(all(file.exists(file.path(item$run, item$manifest$recipe_r))))
+  }
+  expect_identical(observed[[1L]]$manifest$recipe_r,
+    observed[[2L]]$manifest$recipe_r)
+})
+
 test_that("contrast runtime keeps original means and delta with separate optional distributions", {
   skip_if_not_installed("ggplot2")
   fixture <- nes_runtime_fixture()

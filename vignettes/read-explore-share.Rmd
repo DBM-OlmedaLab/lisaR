@@ -352,7 +352,7 @@ check <- verify_lisa_run("C:/lisa/first-report/out")
 check$gate
 ```
 
-It prints `[1] "PASS"`. It took 15 seconds for the Get started report. If it
+It prints `[1] "PASS"`. If it
 prints `"FAIL"`, `check$findings` names what is wrong; keep the folder and
 follow [Troubleshooting](troubleshooting.html). This check is for the report
 folder that `run_lisa()` wrote; it does not apply to a folder of extra
@@ -360,9 +360,12 @@ figures.
 
 ## Share a report: the portable copy
 
-Do not send the report folder as it is. Some of its file paths are long, and
-Windows cannot open a file whose full path has more than 260 characters, so
-a copied report can lose figures and tables. Make a portable copy instead:
+The folder written by lisaR 1.1.1 contains `report_index.html` and `run/`.
+Keep them together. The latter holds the complete, private run, including
+inputs and provenance. Do not send it to collaborators. Reports created
+with earlier versions remain readable in their original layout.
+
+Make a portable copy, then review it for sensitive data before sharing:
 
 ```{r export, eval=FALSE}
 export_lisa_report("C:/lisa/first-report/out",
@@ -373,25 +376,25 @@ export_lisa_report("C:/lisa/first-report/out",
 lisaR creates the new folder `C:/lisa/first-report-share` with two things in
 it:
 
-- `first_report`, a copy of the report in which every path is at most 120
-  characters long. lisaR moves the files with long names into a subfolder
-  called `x` and updates every link to them.
+- `first_report/`, containing `report_index.html` and `files/`. The latter
+  contains the supporting files, the export map and checksums.
 - `first_report.zip`, the same folder packed into one file to send.
 
-For the Get started report, this took 2 seconds and the ZIP file was 23 MB;
-for the Riaz on-treatment report, 30 seconds and 149 MB. lisaR checks every
-file before it copies it and every link after; the figures and tables are
-copied unchanged.
+The default limit is 120 UTF-16 units per ZIP entry, including the report
+folder name. The drive and parent folders also count towards the full
+Windows path. Choose a short destination.
 
 The person who receives the ZIP file must extract it before opening
 anything. On Windows: right-click the file, choose **Extract All**, and
 extract it into a short folder such as `C:\lisa`. Then open
 `first_report/report_index.html`. A page opened directly inside the ZIP file
 cannot find the rest of the report; it shows a red warning instead. The file
-`README_FIRST.txt` inside the folder repeats these instructions.
+`files/README_FIRST.txt` repeats these instructions.
 
-`export_lisa_report()` accepts the report folder that `run_lisa()` wrote. It
-does not accept an expanded report saved with Shiny.
+You can also pass the folder saved by **Save expanded report** to
+`export_lisa_report()`. Keep its export manifest and receipt with it.
+The portable copy includes the figures you added. Review the labels,
+tables and figures for sensitive information before sharing.
 
 ## If something goes wrong
 

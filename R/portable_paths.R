@@ -59,7 +59,9 @@ lisa_check_run_paths <- function(output_dir, de_index, contrast_index,
     gene_contacts = gene_contacts, dictionary_tier = dictionary_tier)
   paths <- unlist(strsplit(ledger$witnesses, "|", fixed = TRUE), use.names = FALSE)
   paths <- sub("^(file|dir):", "", paths[grepl("^(file|dir):", paths)])
-  stage <- lisa_short_staging_path(output_dir, "planned")
+  lock <- paste0(output_dir, ".lisa.lock")
+  stage <- file.path(lisa_short_staging_path(output_dir, "planned"), "run")
+  output_dir <- file.path(output_dir, "run")
   relative <- paths
   destinations <- c(file.path(output_dir, paths), file.path(stage, paths))
   if (identical(report$mode, "full")) {
@@ -73,9 +75,9 @@ lisa_check_run_paths <- function(output_dir, de_index, contrast_index,
       file.path(stage, setdiff(full$completion, full$work)), file.path(work_root, full$inputs),
       file.path(work_root, work))
   }
-  lisa_assert_report_paths(relative)
+  lisa_assert_report_paths(file.path("run", relative))
   temporary <- file.path(dirname(destinations), ".lisa-write-123456789abc.json")
-  lisa_assert_portable_path(c(destinations, temporary, paste0(output_dir, ".lisa.lock")), windows = windows)
+  lisa_assert_portable_path(c(destinations, temporary, lock), windows = windows)
   invisible(TRUE)
 }
 

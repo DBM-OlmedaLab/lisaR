@@ -966,3 +966,13 @@ test_that("contact DE cells show titled NA, keep numeric text together and sort 
     stdout = TRUE, stderr = TRUE)
   expect_null(attr(result, "status"), info = paste(result, collapse = "\n"))
 })
+
+test_that("a contact summary uses stored per-gene values and keeps both witness lists", {
+  js <- readLines(system.file("gene-contacts", "viewer.js", package = "lisaR", mustWork = TRUE))
+  cell <- paste(js[grep("function openCell(", js, fixed = TRUE):
+    (grep("function network(", js, fixed = TRUE) - 1L)], collapse = "\n")
+  for (token in c("data.witness[shared.left[i]].length", "data.witness[shared.right[i]].length",
+                  "deValue(row?.[field], field)", "summary.append(line)", "same set only",
+                  "support(i, 'left'", "support(i, 'right'"))
+    expect_match(cell, token, fixed = TRUE)
+})

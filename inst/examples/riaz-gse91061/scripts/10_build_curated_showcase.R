@@ -36,6 +36,12 @@ source(file.path(dirname(normalizePath(sub(
 ))), "_common.R"))
 
 source_root <- normalizePath(args[[1]], winslash = "/", mustWork = TRUE)
+source_boundary <- source_root
+if (basename(source_root) == "run" &&
+    file.exists(file.path(dirname(source_root), "report_index.html")) &&
+    file.exists(file.path(source_root, "run_manifest.tsv"))) {
+  source_boundary <- dirname(source_root)
+}
 output_root <- riaz_new_output_path(args[[2]], "showcase destination")
 if (riaz_path_entry_exists(output_root)) {
   stop(
@@ -44,7 +50,7 @@ if (riaz_path_entry_exists(output_root)) {
     call. = FALSE
   )
 }
-if (riaz_path_is_within(output_root, source_root)) {
+if (riaz_path_is_within(output_root, source_boundary)) {
   stop(
     paste(
       "The showcase destination must be outside the verified source run;",
@@ -54,7 +60,7 @@ if (riaz_path_is_within(output_root, source_root)) {
   )
 }
 
-verification <- lisaR::verify_lisa_run(source_root)
+verification <- lisaR::verify_lisa_run(source_boundary)
 if (!identical(verification$gate, "PASS") ||
     !identical(verification$artifact_type, "scientific_run")) {
   stop(
@@ -63,6 +69,9 @@ if (!identical(verification$gate, "PASS") ||
   )
 }
 
+if (file.exists(file.path(source_boundary, "run", "run_manifest.tsv"))) {
+  source_root <- file.path(source_boundary, "run")
+}
 analyses <- c("differential_longitudinal_response", "responders_on_vs_pre")
 collections <- c("PATHWAYS", "GOBP-C2")
 max_files <- 2000L

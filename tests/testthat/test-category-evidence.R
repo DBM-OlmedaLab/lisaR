@@ -325,3 +325,12 @@ test_that("file-backed evidence preserves numeric-looking exact identifiers", {
   expect_identical(e$genes$symbol, "0003")
   expect_equal(e$sets$NES, 2)
 })
+
+test_that("the category heading pairs the saved mean with the significant direction counts", {
+  js <- readLines(system.file("category-evidence", "viewer.js", package = "lisaR", mustWork = TRUE))
+  mean <- paste(js[grep("const mean = el('p', null, 'category-mean')", js, fixed = TRUE):
+    grep("info.append(mean);", js, fixed = TRUE)], collapse = "\n")
+  for (token in c("c.mean_significant_set_NES", "c.n_significant_sets",
+                  "c.n_significant_positive_sets", "c.n_significant_negative_sets"))
+    expect_match(mean, token, fixed = TRUE)
+})

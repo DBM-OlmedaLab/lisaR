@@ -100,7 +100,7 @@ test_that("installed Riaz entry points accept stable 1.x versions and reject oth
     "0.6.0" = FALSE, "0.98.999" = FALSE,
     "0.99.0" = FALSE, "0.99.1" = FALSE,
     "1.0.0" = TRUE, "1.0.1" = TRUE, "1.0.99" = TRUE,
-    "1.1.0" = TRUE, "1.99.99" = TRUE,
+    "1.1.0" = TRUE, "1.1.1" = TRUE, "1.99.99" = TRUE,
     "2.0.0" = FALSE, "2.0.1" = FALSE, "3.0.0" = FALSE
   )
   for (script in c("09_run_lisa_example.R", "10_build_curated_showcase.R")) {
@@ -355,7 +355,9 @@ test_that("Riaz showcase discovers standard-run outputs through indexes", {
   expect_match(showcase, "n_genesets_evaluable", fixed = TRUE)
   expect_match(showcase, "n_genesets_significant", fixed = TRUE)
   expect_match(showcase, "RIAZ_SHOWCASE_GATE=PASS", fixed = TRUE)
-  expect_match(showcase, "riaz_path_is_within(output_root, source_root)", fixed = TRUE)
+  expect_match(showcase, "riaz_path_is_within(output_root, source_boundary)", fixed = TRUE)
+  expect_match(showcase, "verify_lisa_run(source_boundary)", fixed = TRUE)
+  expect_match(showcase, 'source_root <- file.path(source_boundary, "run")', fixed = TRUE)
   expect_match(showcase, "outside the verified source run", fixed = TRUE)
   expect_match(showcase, "selected showcase source escaped", ignore.case = TRUE)
   expect_match(showcase, "riaz_safe_relative_path", fixed = TRUE)

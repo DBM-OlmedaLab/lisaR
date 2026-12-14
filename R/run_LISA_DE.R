@@ -941,7 +941,11 @@ lisa_write_runtime_nes_variants <- function(prepared, dirs, comparison_name,
   prepared$metadata$category_nes_variants <- variants
   files <- render_lisa_category_nes_variants(prepared, folder,
     variants = variants, prefix = prefix, formats = formats, plot_sets = plot_sets)
-  recipe_path <- file.path(folder, paste0(prefix, "_recipe.R"))
+  # Pass a canonical target to the guarded copy helper.  Relative targets
+  # would otherwise be interpreted relative to the copy boundary a second
+  # time, producing a nested duplicate path.
+  recipe_path <- file.path(normalizePath(folder, winslash = "/", mustWork = TRUE),
+    paste0(prefix, "_recipe.R"))
   renderer <- lisa_post_script_path(lisa_resolve_package_dir(),
     "reproduce_lisa_category_nes.R")
   lisa_copy_verified_code_file(renderer, recipe_path, lisa_sha256_file(renderer))
@@ -1700,18 +1704,49 @@ standardize_de_table <- function(de, symbol_col, rank_col, logfc_col, padj_col, 
     }
   }
 
+  # Numeric DE columns may arrive from an R data frame as factors.  Coercing a
+  # factor directly with as.numeric() returns its internal level codes, which
+  # changes the ranking and can silently alter GSEA/ORA results.  Convert
+  # factors through their labels, then validate every supplied statistic before
+  # dropping rows or entering either enrichment engine.  Missing values remain
+  # permitted for the optional effect and significance fields, as they have
+  # historically been; missing ranks are excluded from the ranked table below.
+  numeric_statistic <- function(source, role) {
+    if (is.na(source)) return(rep(NA_real_, nrow(de)))
+    raw <- de[[source]]
+    if (is.factor(raw)) raw <- as.character(raw)
+    if (!is.numeric(raw) && !is.character(raw)) {
+      stop("LISA-DE-INPUT-007 ", role,
+           " must be numeric, not logical/list data.", call. = FALSE)
+    }
+    values <- suppressWarnings(as.numeric(raw))
+    malformed <- !is.na(raw) & is.na(values)
+    if (any(malformed) || any(is.infinite(values))) {
+      stop("LISA-DE-INPUT-007 ", role,
+           " contains malformed or infinite numeric statistics.", call. = FALSE)
+    }
+    if (role %in% c("pvalue", "padj") &&
+        any(values < 0 | values > 1, na.rm = TRUE)) {
+      stop("LISA-DE-INPUT-009 pvalue and padj must lie in [0, 1].", call. = FALSE)
+    }
+    values
+  }
+
   out <- data.frame(
     gene_id = if (!is.na(gene_id_source)) as.character(de[[gene_id_source]]) else rownames(de),
     symbol = as.character(de[[symbol_source]]),
-    log2FoldChange = if (!is.na(logfc_source)) suppressWarnings(as.numeric(de[[logfc_source]])) else NA_real_,
-    padj = if (!is.na(padj_source)) suppressWarnings(as.numeric(de[[padj_source]])) else NA_real_,
-    pvalue = if (!is.na(pval_source)) suppressWarnings(as.numeric(de[[pval_source]])) else NA_real_,
+    log2FoldChange = numeric_statistic(logfc_source, "logfc"),
+    padj = numeric_statistic(padj_source, "padj"),
+    pvalue = numeric_statistic(pval_source, "pvalue"),
     stringsAsFactors = FALSE
   )
   if (rank_mode == "signed_logp") {
     out$rank_value <- sign(out$log2FoldChange) * -log10(pmax(out$pvalue, 1e-300))
   } else {
-    out$rank_value <- suppressWarnings(as.numeric(de[[rank_source]]))
+    out$rank_value <- numeric_statistic(rank_source, "rank")
+  }
+  if (!any(is.finite(out$rank_value))) {
+    stop("LISA-DE-INPUT-011 at least one finite signed rank is required.", call. = FALSE)
   }
   out <- out[!is.na(out$symbol) & out$symbol != "" & !is.na(out$rank_value), , drop = FALSE]
   out$symbol <- toupper(out$symbol)
@@ -3330,6 +3365,18 @@ write_lisa_gsea_category_pathway_plots <- function(gsea_all, category_summary, g
   lisa_assert_classified_plot_rows(gsea_all, "category member-set plots")
   lisa_assert_classified_plot_rows(category_summary, "category member-set manifest")
   lisa_guarded_dir_create(output_dir, output_dir)
+  # Manifest paths are consumed relative to the run root.  Normalise all
+  # file-bearing columns here: callers may supply a relative or absolute
+  # output directory, but the portable contract must be identical in both
+  # cases.
+  run_root_for_manifest <- normalizePath(dirname(dirname(output_dir)),
+    winslash = "/", mustWork = TRUE)
+  relative_run_path <- function(path) {
+    absolute <- file.path(normalizePath(dirname(path), winslash = "/", mustWork = TRUE),
+      basename(path))
+    prefix <- paste0(sub("/+$", "", run_root_for_manifest), "/")
+    if (startsWith(absolute, prefix)) substring(absolute, nchar(prefix) + 1L) else absolute
+  }
   old_plot_files <- list.files(
     output_dir,
     pattern = "\\.(png|pdf|svg|tiff|tif|jpeg|jpg)$",
@@ -3442,6 +3489,8 @@ write_lisa_gsea_category_pathway_plots <- function(gsea_all, category_summary, g
     recipe_r <- if (isTRUE(recipes)) paste0(stem, "_recipe.R") else ""
     if (isTRUE(source_data)) write_tsv_local(candidates, source_tsv)
     if (isTRUE(recipes)) {
+      recipe_r <- file.path(normalizePath(dirname(recipe_r), winslash = "/", mustWork = TRUE),
+        basename(recipe_r))
       lisa_install_figure_recipe(recipe_r, code_ledger = code_ledger)
     }
     plot_height <- category_pathway_plot_height(nrow(cat_df))
@@ -3454,9 +3503,9 @@ write_lisa_gsea_category_pathway_plots <- function(gsea_all, category_summary, g
       n_significant_genesets = nrow(cat_df),
       fdr_cutoff = gsea_padj_cutoff,
       color = meta$color[1],
-      plot_stem = stem,
-      source_tsv = source_tsv,
-      recipe_r = recipe_r,
+      plot_stem = relative_run_path(stem),
+      source_tsv = if (nzchar(source_tsv)) relative_run_path(source_tsv) else source_tsv,
+      recipe_r = if (nzchar(recipe_r)) relative_run_path(recipe_r) else recipe_r,
       stringsAsFactors = FALSE
     )
   }

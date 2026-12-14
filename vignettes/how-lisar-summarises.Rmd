@@ -239,14 +239,14 @@ portable copy reuses the saved results. None of these repeats the
 differential expression, GSEA or ORA, and none changes the dictionary
 assignments. A run records what it used, so that you can check it later:
 
-| File in the run folder | What it records |
+| File inside the private `run/` folder | What it records |
 |---|---|
 | `effective_environment.tsv` | The version of R and of every package used, including `fgsea` and `hommel` |
 | `resource_inventory.tsv` | The dictionary, category map and gene-set memberships used, with their checksums |
 | `…_ranking_qc.tsv`, in the `qc` folder of each collection | The ranking column, the number of genes and gene sets, and the GSEA settings |
-| `run_manifest.tsv` | Every file of the report, with its size and checksum |
+| `run_manifest.tsv` | Files covered by the run manifest, with sizes and checksums |
 
-`verify_lisa_run()` compares the folder with `run_manifest.tsv` and reports
+`verify_lisa_run()` checks the overview and the files listed in the manifest. It reports
 any file that is missing or has changed; [Read, explore and share a
 report](read-explore-share.html) shows when to use it.
 

@@ -200,7 +200,8 @@ lisa_explore_assert_default_root_usable <- function(root) {
 #' ws <- lisa_explore_open(run_dir, tempfile("lisa-workspace-"))
 #' ws$root
 lisa_explore_open <- function(run_dir, extension_root = NULL) {
-  source_run <- lisa_assert_run_tree_safe(run_dir)
+  source_run <- lisa_run_contents(lisa_assert_run_tree_safe(run_dir))
+  boundary <- lisa_run_boundary(source_run)
   manifest_path <- file.path(source_run, "run_manifest.tsv")
   if (!file.exists(manifest_path)) {
     stop("LISA-EXPLORE-010 run_dir is not a completed run: run_manifest.tsv is absent.",
@@ -209,15 +210,15 @@ lisa_explore_open <- function(run_dir, extension_root = NULL) {
   source_manifest_hash <- lisa_sha256_file(manifest_path)
 
   requested <- if (is.null(extension_root)) {
-    lisa_explore_assert_default_root_usable(lisa_explore_default_root(source_run))
+    lisa_explore_assert_default_root_usable(lisa_explore_default_root(boundary))
   } else {
     lisa_explore_scalar(extension_root, "extension_root")
   }
   # Refuse before creating anything: the workspace may never live inside the
   # immutable source run.
-  probe <- lisa_managed_destination(requested, create_parent = FALSE)$path
-  if (lisa_path_within(probe, source_run) ||
-      identical(lisa_path_key(probe), lisa_path_key(source_run))) {
+  probe <- lisa_path_canonical(requested)
+  if (lisa_path_within(probe, boundary) ||
+      identical(lisa_path_key(probe), lisa_path_key(boundary))) {
     stop("LISA-EXPLORE-011 extension_root must be outside the immutable source run.",
          call. = FALSE)
   }
@@ -234,7 +235,8 @@ lisa_explore_open <- function(run_dir, extension_root = NULL) {
       stop("LISA-EXPLORE-012 the workspace was written by an incompatible engine version: ",
            as.character(existing$schema), call. = FALSE)
     }
-    if (!identical(as.character(existing$source_run_basename), basename(source_run))) {
+    if (!identical(as.character(existing$source_run_basename), basename(boundary)) ||
+        !identical(as.character(existing$source_manifest_hash), source_manifest_hash)) {
       stop("LISA-EXPLORE-013 this workspace belongs to a different run: ",
            as.character(existing$source_run_basename), call. = FALSE)
     }
@@ -242,7 +244,7 @@ lisa_explore_open <- function(run_dir, extension_root = NULL) {
     lisa_explore_write_json(list(
       schema = lisa_explore_schema,
       created_at = lisa_explore_now(),
-      source_run_basename = basename(source_run),
+      source_run_basename = basename(boundary),
       source_manifest_hash = source_manifest_hash,
       lisaR_version = as.character(utils::packageVersion("lisaR")),
       r_version = R.version.string

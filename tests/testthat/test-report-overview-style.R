@@ -27,7 +27,12 @@ test_that("overview exposes results and Analysis map before collapsed detail", {
     expect_match(html, '<details class="style-report-details" id="style-report-details">', fixed = TRUE)
     expect_lt(regexpr(map, html, fixed = TRUE)[[1]], regexpr('<details ', html, fixed = TRUE)[[1]])
     expect_gt(regexpr(details, html, fixed = TRUE)[[1]], regexpr('<summary>Report details</summary>', html, fixed = TRUE)[[1]])
-    expect_match(html, paste0('style-mode-label">', toupper(mode)), fixed = TRUE)
+    expect_match(html, paste0('style-mode-label">', toupper(mode),
+                              ' &middot; PRIVATE RUN</span>'), fixed = TRUE)
+    portable <- lisaR:::lisa_export_add_warning(html, "report_index.html")
+    expect_match(portable, paste0('style-mode-label">', toupper(mode),
+                                  ' &middot; PORTABLE REPORT</span>'), fixed = TRUE)
+    expect_false(grepl("PRIVATE RUN", portable, fixed = TRUE))
   }
   html <- env$report_overview_entry("Single study", "standard", de[1, ], co[FALSE, ], root, map, details)
   expect_match(html, "<strong>1</strong> DE analysis", fixed = TRUE)

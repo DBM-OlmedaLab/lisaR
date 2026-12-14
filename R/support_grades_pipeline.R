@@ -88,9 +88,10 @@ lisa_support_presentation_metadata <- function() {
 #' }
 refresh_lisa_support_grades <- function(source_run, output_dir,
     plot_formats = c("png", "svg", "pdf")) {
-  source_run <- lisa_assert_run_tree_safe(source_run)
+  source_run <- lisa_run_contents(lisa_assert_run_tree_safe(source_run))
+  boundary <- lisa_run_boundary(source_run)
   proposed <- lisa_path_canonical(output_dir)
-  if (identical(proposed, source_run) || startsWith(proposed, paste0(source_run, "/")))
+  if (lisa_path_within(proposed, boundary))
     stop("Support destination must be outside the source run.", call. = FALSE)
   if (file.exists(output_dir) || dir.exists(output_dir)) stop("Support destination must be new.", call. = FALSE)
   if (any(!plot_formats %in% c("png", "svg", "pdf"))) stop("Invalid support plot formats.", call. = FALSE)

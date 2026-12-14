@@ -720,6 +720,10 @@ lisa_run_report_pages <- function() {
 # written is worse than an honest absence.
 lisa_run_resolve_reports <- function(output_dir, has_contrast, dry_run) {
   pages <- lisa_run_report_pages()
+  if (!isTRUE(dry_run) && lisa_nested_run(output_dir)) {
+    inner <- names(pages) != "overview"
+    pages[inner] <- file.path("run", pages[inner])
+  }
   paths <- file.path(output_dir, unname(pages))
   exists <- file.exists(paths) & !dir.exists(paths)
   reports <- data.frame(

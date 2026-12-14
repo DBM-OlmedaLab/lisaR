@@ -217,7 +217,8 @@ run_lisa_pipeline_from_config <- function(config_path) {
     transaction_output_dir, contract,
     run_id = if (isTRUE(dry_run)) plan_run_id else configured_run_id,
     resume = lisa_config_bool(lisa_config_get(pipeline, "resume", FALSE), "pipeline.resume"),
-    artifact_kind = if (isTRUE(dry_run)) "plan" else "scientific_run"
+    artifact_kind = if (isTRUE(dry_run)) "plan" else "scientific_run",
+    report_folder = !isTRUE(dry_run)
   )
   promoted <- FALSE
   on.exit(if (!promoted) lisa_transaction_abort(tx, "run interrupted or failed"), add = TRUE)
@@ -473,7 +474,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
   promoted_result <- lisa_transaction_promote(tx, workers = validated_config$workers)
   promoted <- TRUE
   promoted_source_manifest <- file.path(
-    promoted_result$output_dir, "source_data", "source_data_manifest.tsv"
+    tx$content_dir, "source_data", "source_data_manifest.tsv"
   )
   invisible(c(result, list(config_path = config_path, output_dir = final_output_dir,
     source_manifest = promoted_source_manifest,
@@ -494,7 +495,7 @@ lisa_render_kegg_maps_extension <- function(source_run, output_dir,
                                              collections = NULL,
                                              selection_policy = "significant_only",
                                              max_pathways_per_collection = 20L) {
-  source_run <- lisa_assert_run_tree_safe(source_run)
+  source_run <- lisa_run_contents(lisa_assert_run_tree_safe(source_run))
   if (!is.character(kegg_cache_root) || length(kegg_cache_root) != 1L ||
       is.na(kegg_cache_root) || !nzchar(kegg_cache_root) ||
       !is.character(kegg_snapshot_id) || length(kegg_snapshot_id) != 1L ||
@@ -511,9 +512,11 @@ lisa_render_kegg_maps_extension <- function(source_run, output_dir,
     stop("LISA-KEGG-024 max_pathways_per_collection must be one positive integer.", call. = FALSE)
   }
   max_pathways_per_collection <- as.integer(max_pathways_per_collection)
+  if (lisa_path_within(lisa_path_canonical(output_dir), lisa_run_boundary(source_run)))
+    stop("LISA-KEGG-019 map extension output_dir must be outside the immutable source run.", call. = FALSE)
   destination <- lisa_managed_destination(output_dir, create_parent = TRUE)
   output_dir <- destination$path
-  if (lisa_path_within(output_dir, source_run)) {
+  if (lisa_path_within(output_dir, lisa_run_boundary(source_run))) {
     stop("LISA-KEGG-019 map extension output_dir must be outside the immutable source run.", call. = FALSE)
   }
   if (lisa_path_entry_exists(output_dir)) {

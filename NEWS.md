@@ -1,3 +1,28 @@
+# lisaR 1.1.1 (2026-12-14)
+
+- `run_lisa_de()` now reads numeric factors by their labels rather than by
+  the internal codes of their levels. Invalid P values and adjusted P values
+  are rejected before enrichment. If you supplied factors or out-of-range
+  probabilities, check the original table and rerun the analysis.
+- Open `report_index.html` next to `run/`. The private folder keeps the
+  original run records, figures, tables and recipes. Pass the same
+  `result$output_dir` as before to verify, explore or export the result.
+  Scripts that read internal files directly should now look under `run/`.
+  Older runs do not need to be moved.
+- Portable reports keep their supporting files under `files/`. Extract the
+  entire ZIP before opening the report.
+- Portable reports keep dynamically loaded figures with their pages when
+  paths are shortened, and opening a complete copy no longer triggers a
+  spurious missing-files warning.
+- Category cards show the number of significant sets in each direction
+  next to the mean NES. In the contact matrix, select a cell to compare each
+  gene's log2 fold change, adjusted P value (when available), and supporting
+  set counts in the two categories. Expand the gene to see the set names.
+- Figure recipes resolve correctly with relative as well as absolute output
+  paths. On Unix, NES figures and their source files are private by default.
+- Building a family with one result per hypothesis no longer requires
+  splitting the full table into one-row groups. The inference is unchanged.
+
 # lisaR 1.1.0 (2026-12-03)
 
 - Gene contacts, a new optional part of the report, show which genes hold

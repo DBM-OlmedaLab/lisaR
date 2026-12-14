@@ -777,12 +777,31 @@
       section.append(el('h4', label), list);
       return section;
     }
+    const fields = ['log2FC', 'padj'].filter(field =>
+      !(field === 'padj' && catalog.meta.padj_status === 'unavailable') &&
+      rows.some(i => Number.isFinite(data.genes.get(shared.gene[i])?.[field])));
+    if (rows.length) target.append(el('p', 'Supporting gene sets: A = ' +
+      category(cell.category_a) + ' · B = ' + category(cell.category_b) + '.', 'muted'));
     const sharedList = el('div', null, 'shared-list');
     let linkedDetail;
     rows.forEach(i => {
       const gene = shared.gene[i];
       const detail = el('details');
-      detail.append(el('summary', symbol(gene) + ' · ' + (shared.between[i] ? 'different sets' : 'same set only')));
+      const summary = el('summary');
+      const line = el('span', null, 'contact-line');
+      line.append(el('strong', symbol(gene)));
+      const row = data.genes.get(gene);
+      fields.forEach(field => {
+        const metric = el('span', field + ' ', 'de-value');
+        metric.append(deValue(row?.[field], field));
+        line.append(metric);
+      });
+      const nA = data.witness[shared.left[i]].length;
+      const nB = data.witness[shared.right[i]].length;
+      line.append(el('span', 'A: ' + nA + ' · B: ' + nB),
+        el('span', shared.between[i] ? 'different sets' : 'same set only'));
+      summary.append(line);
+      detail.append(summary);
       function showWitness() {
         if (!detail.open || detail.childElementCount > 1) return;
         const columns = el('div', null, 'detail-head');

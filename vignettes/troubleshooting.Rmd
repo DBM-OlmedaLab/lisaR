@@ -69,7 +69,7 @@ others you may see:
 | `LISA-RESOURCE-028 acquisition is not started because the recipient has not explicitly accepted …` | `prepare_lisa_msigdb_resource()` was called without `accept_terms = TRUE`. | Read the terms it lists, then add `accept_terms = TRUE`. |
 | `LISA-RESOURCE-028 MSigDB 2026.1 download failed` | The download was interrupted three times in a row. | Check your internet connection and run the same line again. |
 | `LISA-INPUT-001: Analysis … has … genes in the table and 0 matching the gene-set resource` | No gene name in your table is in the gene sets. The message shows a few names from each side. Often the table has Ensembl or Entrez identifiers instead of gene symbols. | Use a table with gene symbols, such as `CXCL9` for human data. |
-| `LISA-RUN-READY-001` and `LISA-RESOURCE-023 … for species 'Mus musculus'` | lisaR 1.1.0 has no prepared tables for mouse data. | See *Mouse data* in [The LISA dictionaries, and using your own](dictionaries.html#mouse-data). |
+| `LISA-RUN-READY-001` and `LISA-RESOURCE-023 … for species 'Mus musculus'` | lisaR 1.1.1 has no prepared tables for mouse data. | See *Mouse data* in [The LISA dictionaries, and using your own](dictionaries.html#mouse-data). |
 | `LISA-SPECIES-001 species is missing or unsupported` | `species` is not `"Homo sapiens"` or `"Mus musculus"`. | Write the species exactly in one of these two forms. |
 | `LISA-RUN-DEST-001 output_dir must be a new directory` | The report folder already exists. | Choose a new name for `output_dir`. |
 | `LISA-PATH-001 path requires … UTF-16 units; the portable budget is 240` | On Windows, a file inside the report would have a path that is too long. | See [Long paths on Windows](#long-paths-on-windows). |

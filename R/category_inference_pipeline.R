@@ -222,9 +222,10 @@ lisa_run_category_inference <- function(run_dir, term2gene, single_status = NULL
 #' add_lisa_category_inference(origin, out, plot_formats = character())
 add_lisa_category_inference <- function(source_run, output_dir, term2gene = NULL,
     plot_formats = c("png", "svg")) {
-  source_run <- lisa_assert_run_tree_safe(source_run)
+  source_run <- lisa_run_contents(lisa_assert_run_tree_safe(source_run))
+  boundary <- lisa_run_boundary(source_run)
   proposed <- lisa_path_canonical(output_dir)
-  if (identical(proposed, source_run) || startsWith(proposed, paste0(source_run, "/")))
+  if (identical(proposed, boundary) || startsWith(proposed, paste0(boundary, "/")))
     stop("Category-inference destination must be outside the source run.", call. = FALSE)
   if (file.exists(output_dir) || dir.exists(output_dir)) stop("Category-inference destination must be new.", call. = FALSE)
   lisa_managed_destination(output_dir, create_parent = TRUE)

@@ -271,10 +271,13 @@ lisa_explore_portability_report <- function(staging) {
 
 lisa_explore_export_destination <- function(ws, destination) {
   destination <- lisa_explore_scalar(destination, "destination")
+  boundary <- lisa_run_boundary(ws$source_run)
+  if (lisa_path_within(lisa_path_canonical(destination), boundary))
+    stop("LISA-EXPLORE-030 the export must be written outside the immutable source run.",
+         call. = FALSE)
   resolved <- lisa_managed_destination(destination, create_parent = TRUE)
   output_dir <- resolved$path
-  if (lisa_path_within(output_dir, ws$source_run) ||
-      identical(lisa_path_key(output_dir), lisa_path_key(ws$source_run))) {
+  if (lisa_path_within(output_dir, boundary)) {
     stop("LISA-EXPLORE-030 the export must be written outside the immutable source run.",
          call. = FALSE)
   }

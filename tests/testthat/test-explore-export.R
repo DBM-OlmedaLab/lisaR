@@ -13,7 +13,7 @@ test_that("export copies the whole STANDARD plus available figures, rendering no
   # The complete STANDARD is present. No category disappears for not having been
   # visited. Pages the export deliberately annotates are compared separately
   # below, so this check stays exact for everything else.
-  standard <- lisaR:::lisa_explore_relative_paths(shared$run)
+  standard <- lisaR:::lisa_explore_relative_paths(shared$ws$source_run)
   expect_gt(length(standard), 1000L)
   expect_identical(bundle$standard_files, length(standard))
   missing <- standard[!file.exists(file.path(destination, standard))]
@@ -23,7 +23,7 @@ test_that("export copies the whole STANDARD plus available figures, rendering no
                                   "shareable_report_manifest.tsv"))
   expect_identical(
     unname(tools::md5sum(file.path(destination, untouched))),
-    unname(tools::md5sum(file.path(shared$run, untouched))))
+    unname(tools::md5sum(file.path(shared$ws$source_run, untouched))))
 
   # The report entry point and its navigation pages came across.
   expect_true(file.exists(file.path(destination, "report_index.html")))
@@ -53,7 +53,7 @@ test_that("the bundle records where each figure attaches in the report", {
   expect_identical(presentation$attach_anchor, "category-SYN_SIGNAL")
   expect_identical(presentation$attach_query, "category=SYN_SIGNAL")
   expect_identical(presentation$attach_surface, "evidence")
-  expect_true(file.exists(file.path(built$shared$run, presentation$attach_route)))
+  expect_true(file.exists(file.path(built$shared$ws$source_run, presentation$attach_route)))
 
   # All four files of the one figure are addressable from the bundle.
   for (column in c("png", "pdf", "source_data", "recipe")) {
@@ -121,9 +121,10 @@ test_that("the exported category page itself shows the figure and its downloads"
   expect_identical(row$sha256[[1L]], lisaR:::lisa_sha256_file(page))
 
   # And the SOURCE page was not modified to achieve any of this.
-  expect_identical(
-    unname(tools::md5sum(file.path(built$shared$run, route))),
-    unname(tools::md5sum(file.path(built$shared$run, route))))
+  source_page <- file.path(built$shared$ws$source_run, route)
+  expect_true(file.exists(source_page))
+  expect_false(identical(lisaR:::lisa_sha256_file(source_page), row$sha256[[1L]]))
+  # Compare every source file with its digest recorded before export.
   expect_identical(explore_tree_digest(built$shared$run), built$shared$before)
 })
 

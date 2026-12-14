@@ -310,6 +310,13 @@
     $('category').value = category;
     syncShell();
     const info = $('category-info'); info.replaceChildren(el('h2', c.category_display_name));
+    const directionCount = n => Number.isFinite(n) ? String(n) : 'NA';
+    const mean = el('p', null, 'category-mean');
+    mean.append(el('strong', `Mean NES: ${fmt(c.mean_significant_set_NES)}`),
+      ` · ${directionCount(c.n_significant_sets)} significant ${c.n_significant_sets === 1 ? 'set' : 'sets'}: ` +
+      `${directionCount(c.n_significant_positive_sets)} positive, ` +
+      `${directionCount(c.n_significant_negative_sets)} negative`);
+    info.append(mean);
     if (contacts) {
       const parent = parents.get(c.macrogroup_id);
       if (parent) {
@@ -346,7 +353,6 @@
       info.append(support);
     }
     info.append(el('p', `${c.macrogroup_name || c.macrogroup_id || 'Macrogroup not recorded'} · ${c.support_state === 'mixed_direction_support' ? 'Significant sets include both NES directions' : c.support_state.replaceAll('_', ' ')}`, 'note'));
-    info.append(el('p', `Category mean NES across all significant unique member sets: ${fmt(c.mean_significant_set_NES)}.${c.support_state === 'mixed_direction_support' ? ' See the positive and negative significant-set counts below.' : ''}`, 'note'));
     const counts = [['Mapped sets', c.n_mapped_sets], ['Evaluable / significant sets', `${c.n_evaluable_sets} / ${c.n_significant_sets}`], ['Significant +NES / −NES', `${c.n_significant_positive_sets} / ${c.n_significant_negative_sets}`], ['All evaluable +NES / −NES', `${c.n_positive_sets} / ${c.n_negative_sets}`], ['Unique LE genes (all / significant)', `${c.n_unique_le_genes} / ${c.n_significant_unique_le_genes}`], ['LE assignments (all / significant)', `${c.n_le_assignments} / ${c.n_significant_le_assignments}`]];
     const n = c.n_significant_sets, percent = value => n ? `${fmt(100 * value / n)}%` : 'NA';
     counts[2] = ['Positive / negative significant sets', `${c.n_significant_positive_sets} (${percent(c.n_significant_positive_sets)}) / ${c.n_significant_negative_sets} (${percent(c.n_significant_negative_sets)})`];

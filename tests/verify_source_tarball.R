@@ -54,6 +54,51 @@ if (any(grepl(pattern, contents, perl = TRUE))) {
 extract_dir <- file.path(work_dir, "extracted")
 dir.create(extract_dir)
 utils::untar(tarballs[[1L]], exdir = extract_dir)
+
+# The source checkout and the built source tarball must expose the same R/
+# inventory. A package can otherwise pass checkout-only tests while silently
+# omitting a newly added source file from the artifact that users install.
+tar_roots <- unique(sub("/.*$", "", contents[grepl("/", contents, fixed = TRUE)]))
+tar_roots <- tar_roots[nzchar(tar_roots)]
+if (length(tar_roots) != 1L) {
+  stop("source tarball has an ambiguous package root", call. = FALSE)
+}
+checkout_sources <- sort(list.files(
+  file.path(source_root, "R"), pattern = "[.]R$", full.names = FALSE
+))
+tar_source_dir <- file.path(extract_dir, tar_roots[[1L]], "R")
+tar_sources <- sort(list.files(
+  tar_source_dir, pattern = "[.]R$", full.names = FALSE
+))
+missing_from_tar <- setdiff(checkout_sources, tar_sources)
+unexpected_in_tar <- setdiff(tar_sources, checkout_sources)
+if (length(missing_from_tar) || length(unexpected_in_tar)) {
+  stop(
+    paste(
+      c(
+        "source tarball R/ inventory differs from the checkout",
+        paste("missing from tar:", paste(missing_from_tar, collapse = ", ")),
+        paste("unexpected in tar:", paste(unexpected_in_tar, collapse = ", "))
+      ),
+      collapse = "\n"
+    ),
+    call. = FALSE
+  )
+}
+
+# An unchanged file list does not imply unchanged code.
+source_hashes <- function(directory) {
+  vapply(file.path(directory, checkout_sources), function(path)
+    digest::digest(file = path, algo = "sha256"), character(1), USE.NAMES = FALSE)
+}
+different <- checkout_sources[
+  source_hashes(file.path(source_root, "R")) != source_hashes(tar_source_dir)
+]
+if (length(different)) {
+  stop("source tarball R/ content differs from checkout: ",
+       paste(different, collapse = ", "), call. = FALSE)
+}
+
 text_extensions <- c(
   "R", "Rd", "Rmd", "md", "txt", "tsv", "csv", "json", "yaml", "yml",
   "DESCRIPTION", "NAMESPACE", "LICENSE"

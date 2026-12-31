@@ -253,6 +253,28 @@ lisa_png_text_cache <- function(namespace = NULL) {
   }, error = function(e) NULL)
 }
 
+# R itself also remembers the height of "M", for the last device, font and size.
+# If the next device gets the memory address of the one just closed, R reuses
+# that height even when the resolution differs, and the first text of the figure
+# is laid out wrongly. Measuring a size that no figure uses replaces the value.
+# Nothing is written, and the open devices and the current one stay the same.
+lisa_forget_text_height <- function() {
+  current <- grDevices::dev.cur()
+  opened <- tryCatch({
+    grDevices::pdf(NULL)
+    grDevices::dev.cur()
+  }, error = function(e) NULL)
+  if (is.null(opened)) return(invisible(NULL))
+  on.exit({
+    grDevices::dev.off(opened)
+    if (current > 1L) grDevices::dev.set(current)
+  })
+  text <- grid::textGrob("M", gp = grid::gpar(fontsize = 1.2345))
+  tryCatch(grid::convertHeight(grid::grobHeight(text), "inches"),
+    error = function(e) NULL)
+  invisible(NULL)
+}
+
 # `restore` is registered with on.exit() before `isolate` removes anything.
 lisa_png_text_metrics <- function() {
   before <- lisa_png_text_cache()
@@ -264,7 +286,7 @@ lisa_png_text_metrics <- function() {
   list(
     isolate = function() {
       if (!is.null(before)) rm(list = before$keys, envir = before$cache)
-      invisible(NULL)
+      lisa_forget_text_height()
     },
     restore = function() {
       now <- if (usable) lisa_png_text_cache()
@@ -272,7 +294,7 @@ lisa_png_text_metrics <- function() {
         list2env(saved, envir = now$cache)
         rm(list = setdiff(now$keys, names(saved)), envir = now$cache)
       }
-      invisible(NULL)
+      lisa_forget_text_height()
     }
   )
 }

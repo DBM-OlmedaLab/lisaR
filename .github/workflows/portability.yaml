@@ -103,6 +103,40 @@ jobs:
             install.packages("ragg", lib = Sys.getenv("LISAR_PORTABILITY_LIB"),
               repos = "https://cloud.r-project.org", type = "binary")
           stopifnot(requireNamespace("ragg", quietly = TRUE))
+      - name: Check text height across PNG resolutions
+        if: runner.os == 'macOS' && matrix.shard == 'core'
+        shell: Rscript --vanilla {0}
+        run: |
+          library(lisaR)
+          library(grid)
+          measure <- function(size = 8) {
+            convertHeight(grobHeight(textGrob("M", gp = gpar(fontsize = size))), "inches", valueOnly = TRUE)
+          }
+          devices <- c("ragg", if (capabilities("aqua")) "quartz", if (capabilities("cairo")) "cairo")
+          open_png <- function(engine, dpi) {
+            file <- tempfile(fileext = ".png")
+            if (engine == "ragg") ragg::agg_png(file, width = 480, height = 320, res = dpi)
+            else grDevices::png(file, width = 480, height = 320, res = dpi, type = engine)
+          }
+          for (engine in devices) for (stage in c("direct", "entry", "exit")) {
+            stale <- 0L
+            for (i in seq_len(50)) {
+              metrics <- lisaR:::lisa_png_text_metrics()
+              if (stage == "exit") metrics$isolate()
+              open_png(engine, 72)
+              measure(17); measure(); dev.off()
+              if (stage == "entry") metrics$isolate()
+              if (stage == "exit") metrics$restore()
+              open_png(engine, 300)
+              first <- measure(); measure(17); fresh <- measure()
+              dev.off()
+              if (stage == "entry") metrics$restore()
+              stopifnot(is.finite(first), is.finite(fresh), fresh > 0)
+              stale <- stale + !identical(first, fresh)
+            }
+            cat("PNG height:", engine, stage, "stale", stale, "of 50\n")
+            if (stage != "direct") stopifnot(stale == 0L)
+          }
       - name: Build a verified synthetic STANDARD run for Explore
         if: matrix.shard == 'core'
         shell: Rscript --vanilla {0}

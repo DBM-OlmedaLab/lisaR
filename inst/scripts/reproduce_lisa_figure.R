@@ -188,7 +188,7 @@ render_gene_card <- function(x) {
     ggplot2::coord_flip() + ggplot2::labs(x = NULL, y = "DE-weighted contribution") + ggplot2::theme_minimal(base_size = 9) +
     ggplot2::theme(axis.text.y = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank())
   marks <- rbind(
-    data.frame(gene = d$gene, mark = "FDR<0.05", value = truth(d$de_is_significant)),
+    data.frame(gene = d$gene, mark = "FDR<=0.05", value = truth(d$de_is_significant)),
     data.frame(gene = d$gene, mark = "LE", value = truth(d$in_gsea_leading_edge)),
     data.frame(gene = d$gene, mark = "ORA", value = truth(d$in_ora_overlap)))
   p3 <- ggplot2::ggplot(marks, ggplot2::aes(x = mark, y = gene)) +

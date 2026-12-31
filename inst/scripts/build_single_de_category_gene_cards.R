@@ -289,11 +289,11 @@ build_card_plot <- function(evidence, category_id, top_genes) {
     )
 
   marks <- rbind(
-    data.frame(symbol = category_rows$symbol, gene_label = category_rows$gene_label, mark = "DE FDR <= 0.05", mark_short = "FDR<0.05", value = category_rows$de_is_significant),
+    data.frame(symbol = category_rows$symbol, gene_label = category_rows$gene_label, mark = "DE FDR <= 0.05", mark_short = "FDR<=0.05", value = category_rows$de_is_significant),
     data.frame(symbol = category_rows$symbol, gene_label = category_rows$gene_label, mark = "GSEA leading edge", mark_short = "LE", value = category_rows$in_gsea_leading_edge),
     data.frame(symbol = category_rows$symbol, gene_label = category_rows$gene_label, mark = "ORA overlap", mark_short = "ORA", value = category_rows$in_ora_overlap)
   )
-  marks$mark_short <- factor(marks$mark_short, levels = c("FDR<0.05", "LE", "ORA"))
+  marks$mark_short <- factor(marks$mark_short, levels = c("FDR<=0.05", "LE", "ORA"))
   marks$value <- as.logical(marks$value)
   p_marks <- ggplot2::ggplot(marks, ggplot2::aes(x = mark_short, y = gene_label)) +
     ggplot2::geom_point(

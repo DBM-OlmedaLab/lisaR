@@ -49,12 +49,14 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
           needs: check
-      - name: Use a short canonical temporary directory for R
-        if: runner.os == 'Windows' || runner.os == 'macOS'
+      - name: Use a canonical runner temporary directory for R
         shell: Rscript --vanilla {0}
         run: |
-          # Leave room for nested report files on Windows and avoid aliases of /var on macOS.
-          root <- if (.Platform$OS.type == "windows") "D:/lt" else tempfile("lt", tmpdir = "/tmp")
+          # Avoid user-profile paths and symlink aliases. Exercise both short
+          # outputs and the Windows path limit in a dedicated runner directory.
+          tmp <- Sys.getenv("RUNNER_TEMP")
+          stopifnot(nzchar(tmp), dir.exists(tmp))
+          root <- file.path(tmp, "lisaR-tmp")
           stopifnot(dir.create(root))
           root <- normalizePath(root, winslash = "/", mustWork = TRUE)
           writeLines(paste0(c("TMPDIR", "TMP", "TEMP"), "=", root), Sys.getenv("GITHUB_ENV"))

@@ -12,8 +12,8 @@ permissions:
 jobs:
   portability:
     name: ${{ matrix.os }} / ${{ matrix.shard }}
-    # Dependency setup counts toward the job limit; Windows needs more time.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 30 }}
+    # Allow for cold dependency installation before running either suite shard.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

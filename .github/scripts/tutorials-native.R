@@ -94,7 +94,7 @@ if (example != "cptac") {
   selection <- if (example=="riaz") c("--analyses","responders_vs_pd_pre,responders_vs_pd_on",
     "--contrasts","response_separation_by_time") else c("--analyses","response_a,response_b", "--contrasts","response_a_vs_b")
   invoke(system.file("scripts/build_selected_LISA_report.R",package="lisaR"),c(
-    "--source-dir",shQuote(output),"--output-dir",shQuote(file.path(project,"extra")),
+    "--source-dir",shQuote(file.path(output,"run")),"--output-dir",shQuote(file.path(project,"extra")),
     selection,"--complete-missing","true","--title",shQuote("Example results")),label="full")
   stopifnot(file.exists(file.path(project,"extra","report_index.html")))
 }

@@ -51,7 +51,8 @@ jobs:
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          # BiocParallel 1.46 uses Boost headers incompatible with BH 1.93 when compiled from source.
+          extra-packages: ${{ runner.os == 'Linux' && 'any::rcmdcheck, BH@1.90.0-1' || 'any::rcmdcheck' }}
           needs: check
       - uses: r-lib/actions/check-r-package@v2
         with:

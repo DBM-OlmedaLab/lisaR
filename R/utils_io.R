@@ -20,7 +20,15 @@ read_lisa_tsv <- function(path, required = TRUE, text_columns = character()) {
   if (length(first_lines) == 0 || !any(nzchar(trimws(first_lines)))) {
     return(data.frame())
   }
-  out <- utils::read.delim(
+  out <- lisa_read_tsv_table(path, lisa_tsv_classes(first_lines[[1L]], text_columns))
+  lisa_restore_literal_ids(out)
+}
+
+# One table with its numbers as written in the file. The caller chooses the
+# column classes and how missing identifiers are restored. A column takes its
+# type from the first reading; only doubles are read again, as text.
+lisa_read_tsv_table <- function(path, classes) {
+  read <- function(classes) utils::read.delim(
     path,
     sep = "\t",
     header = TRUE,
@@ -28,9 +36,34 @@ read_lisa_tsv <- function(path, required = TRUE, text_columns = character()) {
     comment.char = "",
     check.names = FALSE,
     stringsAsFactors = FALSE,
-    colClasses = lisa_tsv_classes(first_lines[[1L]], text_columns)
+    colClasses = classes
   )
-  lisa_restore_literal_ids(out)
+  out <- read(classes)
+  doubles <- which(vapply(out, is.double, logical(1)))
+  if (length(doubles) && !lisa_parses_decimals_exactly()) {
+    text <- read("character")
+    for (i in doubles) out[[i]] <- lisa_nearest_double(text[[i]], out[[i]])
+  }
+  out
+}
+
+# R converts decimal text with its own parser, which works in long double. Where
+# that type is no wider than double, 17 digits, or few digits with a large
+# exponent, can come back as a neighbouring number.
+lisa_parses_decimals_exactly <- function() isTRUE(unname(capabilities("long.double")))
+
+# The double nearest to each decimal text, through the C library's strtod() that
+# jsonlite uses. `value` is R's own reading: it stays for a missing value, a
+# signed zero and any text that is not a plain decimal number.
+lisa_nearest_double <- function(text, value = suppressWarnings(as.numeric(text))) {
+  if (lisa_parses_decimals_exactly()) return(value)
+  text <- trimws(text)
+  decimal <- which(grepl("^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][-+]?[0-9]+)?$", text))
+  if (!length(decimal)) return(value)
+  nearest <- jsonlite::fromJSON(paste0("[", paste(text[decimal], collapse = ","), "]"))
+  moved <- which(nearest != value[decimal])
+  value[decimal[moved]] <- nearest[moved]
+  value
 }
 
 # `exact_columns` names further numeric columns that enter a threshold or a
@@ -205,7 +238,7 @@ lisa_exact_decision_columns <- function(x, exact_columns = character()) {
     value <- x[[column]]
     if (!is.double(value) || !is.null(attr(value, "class"))) next
     text <- sprintf("%.15g", value)
-    inexact <- which(is.finite(value) & suppressWarnings(as.numeric(text)) != value)
+    inexact <- which(is.finite(value) & lisa_nearest_double(text) != value)
     if (!length(inexact)) next
     text[inexact] <- sprintf("%.17g", value[inexact])
     text[is.na(value) & !is.nan(value)] <- NA_character_

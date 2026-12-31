@@ -1254,10 +1254,17 @@ lisa_transaction_promote <- function(tx, workers = 1L) {
 # relative targets against this copy, never the source/final root. This is also
 # used by copy-only inference/support derivations, not only native promotion.
 lisa_rebase_full_receipts <- function(run_dir, tree) {
-  audit <- file.path(run_dir, "audit", "full_products")
   files <- tree$path[!tree$isdir]
-  direct <- files[dirname(files) == audit]
-  available <- vapply(files, lisa_path_key, character(1))
+  # One directory has several spellings: Windows accepts both separators, and
+  # dirname() changes them. Compare locations, resolved once per folder, to find
+  # receipts and to match their targets. Returned paths keep the tree's spelling.
+  location <- function(path) lisa_path_key(lisa_path_walk_lexically(path)$path)
+  root <- location(run_dir)
+  spelled <- dirname(files)
+  known <- unique(spelled)
+  folders <- vapply(known, location, character(1))[match(spelled, known)]
+  direct <- files[folders == file.path(root, "audit", "full_products")]
+  available <- vapply(file.path(folders, basename(files)), lisa_path_key, character(1))
   fail <- function(detail) stop("LISA-RUN-009 invalid FULL completion receipt: ",
     detail, call. = FALSE)
   if (any(grepl("[.]pending$", direct))) fail("interrupted family")
@@ -1311,8 +1318,7 @@ lisa_rebase_full_receipts <- function(run_dir, tree) {
     paths <- ledger$path[hash_rows]
     if (!lisa_full_input_identity_safe(paths) ||
         any(startsWith(paths, "audit/full_products/"))) fail(basename(marker))
-    targets <- file.path(run_dir, paths)
-    keys <- vapply(targets, lisa_path_key, character(1))
+    keys <- vapply(file.path(root, paths), lisa_path_key, character(1))
     if (anyDuplicated(keys) || anyDuplicated(available) ||
         any(!keys %in% available)) fail(paste(basename(marker), "missing/ambiguous target"))
     targets <- files[match(keys, available)]

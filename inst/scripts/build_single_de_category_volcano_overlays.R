@@ -17,8 +17,7 @@ script_dir <- dirname(normalizePath(script_file))
 source(file.path(script_dir, "lisa_plot_metadata.R"))
 
 read_tsv <- function(path) {
-  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
-    colClasses = lisaR:::lisa_tsv_id_classes(path)))
+  lisaR:::lisa_restore_run_ids(lisaR:::lisa_read_tsv_table(path, lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {

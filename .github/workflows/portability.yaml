@@ -83,6 +83,24 @@ jobs:
           stopifnot(length(tar)==1L)
           stopifnot(system2(cmd, c("CMD", "INSTALL", shQuote(paste0("--library=",lib)), shQuote(tar)),
                             stdout=file.path(root,"install.log"), stderr=file.path(root,"install.log"))==0L)
+      - name: Check lollipop reproduction with the default macOS PNG device
+        if: runner.os == 'macOS' && matrix.shard == 'core'
+        shell: Rscript --vanilla {0}
+        run: |
+          library(lisaR)
+          cat("Default device:", getOption("bitmapType"), "ragg installed:", requireNamespace("ragg", quietly = TRUE), "\n")
+          checks <- testthat::test_dir("tests/testthat", package = "lisaR", load_package = "installed",
+            filter = "^audit-trace-regressions$", reporter = "summary", stop_on_failure = TRUE)
+          stopifnot(nrow(as.data.frame(checks)) > 0L, !any(as.data.frame(checks)$skipped))
+      - name: Provide an opaque RGB PNG device for the macOS suite
+        if: runner.os == 'macOS' && matrix.shard == 'core'
+        shell: Rscript --vanilla {0}
+        run: |
+          # Quartz includes an alpha channel even for an opaque background.
+          if (!requireNamespace("ragg", quietly = TRUE))
+            install.packages("ragg", lib = Sys.getenv("LISAR_PORTABILITY_LIB"),
+              repos = "https://cloud.r-project.org", type = "binary")
+          stopifnot(requireNamespace("ragg", quietly = TRUE))
       - name: Build a verified synthetic STANDARD run for Explore
         if: matrix.shard == 'core'
         shell: Rscript --vanilla {0}

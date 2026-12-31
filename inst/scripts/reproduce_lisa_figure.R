@@ -755,9 +755,18 @@ render_lisa_lollipop <- function(x) {
       !exists("lisa_support_save_lollipop", envir = asNamespace("lisaR"), inherits = FALSE)) {
     stop("Lollipop reproduction requires the corrected lisaR package used to create its source data.", call. = FALSE)
   }
-  # Reuse the original saver, including its explicit Cairo device. An automatic
-  # ggsave PNG device can select ragg and change pixels despite identical data.
-  lisaR:::lisa_support_save_lollipop(x, output_png)
+  # Reuse the saver of each original: a different PNG device can change pixels
+  # and channels despite identical data. The analysis writes plain and direction
+  # lollipops through ggsave, whose PNG device depends on the installation;
+  # support variants are written with an explicit Cairo device.
+  if (all(x$annotation_variant %in% c("plain", "direction"))) {
+    rendered <- lisaR:::lisa_lollipop_from_source(x)
+    ggplot2::ggsave(output_png, rendered$plot, width = rendered$width,
+      height = rendered$height, dpi = rendered$dpi, device = "png",
+      limitsize = FALSE, bg = rendered$background)
+  } else {
+    lisaR:::lisa_support_save_lollipop(x, output_png)
+  }
 }
 
 render_native_extended <- function(x, type) {

@@ -83,6 +83,22 @@ jobs:
           stopifnot(length(tar)==1L)
           stopifnot(system2(cmd, c("CMD", "INSTALL", shQuote(paste0("--library=",lib)), shQuote(tar)),
                             stdout=file.path(root,"install.log"), stderr=file.path(root,"install.log"))==0L)
+      - name: Build a verified synthetic STANDARD run for Explore
+        if: matrix.shard == 'core'
+        shell: Rscript --vanilla {0}
+        run: |
+          library(lisaR)
+          candidate <- file.path(Sys.getenv("LISAR_PORTABILITY_LIB"), "lisaR")
+          stopifnot(identical(normalizePath(find.package("lisaR")), normalizePath(candidate)))
+          project <- lisa_init_project(file.path(Sys.getenv("TMPDIR"), "study"))
+          config <- file.path(project, "study.yml")
+          study <- yaml::read_yaml(config)
+          study$pipeline$workers <- 1L
+          yaml::write_yaml(study, config)
+          run <- run_lisa(config)
+          output <- normalizePath(run$output_dir, winslash = "/", mustWork = TRUE)
+          stopifnot(identical(run$gate, "PASS"), identical(verify_lisa_run(output)$gate, "PASS"))
+          writeLines(paste0("LISAR_EXPLORE_FIXTURE_RUN=", output), Sys.getenv("GITHUB_ENV"))
       - name: Installed regression suite once, synthetic fixtures only
         shell: Rscript --vanilla {0}
         run: |

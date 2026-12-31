@@ -15,10 +15,11 @@ lisa_plot_metadata <- function(project_dir, analysis_id) {
     model_note = ""
   )
   if (!file.exists(path)) return(fallback)
-  index <- utils::read.delim(
+  index <- lisaR:::lisa_restore_run_ids(utils::read.delim(
     path, sep = "\t", header = TRUE, quote = "", comment.char = "",
-    check.names = FALSE, stringsAsFactors = FALSE
-  )
+    check.names = FALSE, stringsAsFactors = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)
+  ))
   row <- index[index$analysis_id == analysis_id, , drop = FALSE]
   if (nrow(row) != 1L) return(fallback)
   value <- function(column, default = "") {

@@ -200,6 +200,11 @@ lisa_refresh_hommel_evidence_page <- function(page, categories) {
   raw <- substr(tail, 1L, end - 1L)
   payload <- jsonlite::fromJSON(raw, simplifyVector = FALSE)
   flat <- jsonlite::fromJSON(raw, simplifyVector = TRUE)
+  # Simplification turns a column of "NA" strings into missing values. Take the
+  # analysis identifier from the exact payload.
+  if (is.data.frame(flat$categories) && "analysis_id" %in% names(flat$categories))
+    flat$categories$analysis_id <- vapply(payload$categories, function(row)
+      if (is.null(row$analysis_id)) NA_character_ else as.character(row$analysis_id), character(1L))
   view <- structure(list(metadata = payload$metadata, categories = flat$categories), class = "lisa_category_evidence")
   view <- lisa_hommel_attach(view, categories)
   payload$metadata <- view$metadata

@@ -381,7 +381,8 @@ lisa_explore_prepare_one_contrast <- function(ws, unit, declaration, context,
     prefix <- lisa_extension_file_label_prefix(as.character(side$gsea_path[[1L]]),
                                                analysis)
     built <- lisa_build_single_gene_level_tables(analysis, collection,
-      file.path(work_root, "outputs"), prefix)
+      file.path(work_root, "outputs"), prefix,
+        source_outputs = file.path(ws$source_run, "outputs"))
     if (!identical(built$status, "completed")) {
       stop("LISA-EXPLORE-073 the endpoint gene-level evidence needed to pair ",
            contrast_id, " / ", collection, " could not be built for ", analysis,

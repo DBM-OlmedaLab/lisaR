@@ -10,8 +10,9 @@ selected_read <- function(path) {
   # Canonical no-contrast runs serialize data.frame() as a blank line.
   if (file.info(path)$size <= 16L &&
       !any(nzchar(trimws(readLines(path, warn = FALSE))))) return(data.frame())
-  utils::read.delim(path, sep = "\t", quote = "", comment.char = "",
-    check.names = FALSE, stringsAsFactors = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", quote = "", comment.char = "",
+    check.names = FALSE, stringsAsFactors = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 selected_write <- function(x, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
@@ -85,6 +86,30 @@ selected_tree_files <- function(root) {
   paths <- paths[!dir.exists(paths)]
   if (length(paths) && !all(utils::file_test("-f", paths))) selected_fail("Nonregular input file.")
   sort(paths)
+}
+# The report recognises a Gene contacts viewer only by the product contract of
+# its run. Keep the rows of the selected analyses, exactly as saved, and only
+# when the contract is the file recorded in the manifest of that run.
+selected_contacts_contract <- function(source, analyses, manifest) {
+  path <- file.path(source, "expected_artifacts.tsv")
+  if (!file.exists(path)) return(NULL)
+  sha <- manifest$sha256[manifest$path %in% "expected_artifacts.tsv"]
+  if (length(sha) != 1L || !identical(selected_sha(path), as.character(sha)))
+    selected_fail("Saved product contract fails its original manifest.")
+  # Read every field as text: NA, 001 and T are valid analysis identifiers.
+  rows <- utils::read.delim(path, quote = "", comment.char = "",
+    check.names = FALSE, colClasses = "character", na.strings = NULL)
+  rows <- rows[rows$stage %in% "single_de_gene_contacts" &
+    rows$expectation %in% "required" & rows$analysis_id %in% analyses, , drop = FALSE]
+  if (nrow(rows)) rows else NULL
+}
+selected_check_contacts <- function(target) {
+  for (path in lisaR:::lisa_gene_contacts_catalog(target)$path) {
+    root <- file.path(target, path)
+    if (!file.exists(file.path(root, "figures", "index.tsv")) ||
+        !all(file.exists(file.path(root, lisaR:::lisa_gene_contacts_required_files(root)))))
+      selected_fail("Saved Gene contacts product is incomplete: ", path)
+  }
 }
 selected_gene_evidence <- function(source, target, analyses) {
   root <- file.path(source, "report_pages", "gene_evidence")
@@ -185,6 +210,7 @@ selected_main <- function(argv = commandArgs(TRUE)) {
   smatch <- match(rel, saved_manifest$path)
   if (anyNA(smatch) || any(before[seq_along(sources)] != saved_manifest$sha256[smatch]))
     selected_fail("Saved standard files fail their original manifest.")
+  contacts <- selected_contacts_contract(source, contract$de$analysis_id, saved_manifest)
   audit <- paste0(out, ".audit")
   dir.create(audit, showWarnings = FALSE)
   selected_write(data.frame(path = all_rel, sha256 = unname(before)),
@@ -208,6 +234,10 @@ selected_main <- function(argv = commandArgs(TRUE)) {
     if (!file.exists(src)) selected_fail("Required saved contract is missing: ", name)
     file.copy(src, file.path(out, name), overwrite = FALSE)
   }
+  if (!is.null(contacts)) {
+    selected_write(contacts, file.path(out, "expected_artifacts.tsv"))
+    selected_check_contacts(out)
+  }
   selection <- c(schema_version = "1", report_mode = "full",
     analyses = paste(contract$de$analysis_id, collapse = ";"),
     contrasts = paste(contract$contrasts$contrast_id, collapse = ";"),
@@ -215,7 +245,9 @@ selected_main <- function(argv = commandArgs(TRUE)) {
     assembly = if (args$complete_missing == "true") "saved results; existing figures reused; missing presentation products only" else "saved results only; no DE, GSEA or figure regeneration",
     de_index_source_sha256 = selected_sha(file.path(source, "config", "de_index.tsv")),
     contrast_index_source_sha256 = selected_sha(file.path(source, "config", "contrast_index.tsv")),
-    artifact_manifest_sha256 = if (nzchar(args$artifact_manifest)) selected_sha(args$artifact_manifest) else "none")
+    artifact_manifest_sha256 = if (nzchar(args$artifact_manifest)) selected_sha(args$artifact_manifest) else "none",
+    if (!is.null(contacts)) c(expected_artifacts_source_sha256 =
+      selected_sha(file.path(source, "expected_artifacts.tsv"))))
   selected_write(data.frame(key = names(selection), value = unname(selection)),
     file.path(out, "report_selection.tsv"))
   # Rebuild only the gene-search presentation from saved tables, filtered to

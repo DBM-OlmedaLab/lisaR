@@ -1,3 +1,57 @@
+# lisaR 1.1.2 (2026-12-30)
+
+Corrections. The enrichment method, the category inference, the ORA background
+and the A minus B difference are unchanged. Check the runs named below; other
+results do not need to be repeated.
+
+- **Ranking.** Every route into GSEA now uses the same rules to choose the
+  ranking column. Unsigned statistics are refused instead of giving a positive
+  NES to gene sets that go down: DESeq2 likelihood-ratio results, F, LR and
+  chi-squared columns, P-value columns, and any ranking with values of only one
+  sign when genes have effects of the opposite sign. Check earlier results of
+  `run_lisa_de()` or of a study file that ranked by one of these.
+- `run_lisa_de()` recognises `rank_value`, the ranking made by
+  `prepare_lisa_de_input()`. Before, it ranked by another column, often the
+  fold change, unless you set `rank_col`. If a table has `rank_value` and a
+  different test statistic, name the one to use with `rank_col`.
+- lisaR warns when the ranking and the effect have different signs in part of
+  the genes. It never changes the sign of a statistic. Tables whose effects all
+  go in one direction are still accepted.
+- A study with `evidence_mode: rank_only` runs with a `rank_value` column and no
+  explicit mapping. A missing, ambiguous or unsigned ranking stops the study
+  before any enrichment, and the message names the analysis.
+- `rank_contract.tsv` records the ranking column, why it was chosen, the genes
+  left out, the comparison of signs, the tied genes and a checksum. Tied genes
+  keep the order of the input rows, as before.
+- **Gene-level products of `full` reports.** The tables still describe every
+  gene set, significant or not, and now say which sets reached the cutoff of
+  the run. Candidate tiers, contrast support tags, cards and networks use only
+  those sets. A gene found only in non-significant sets is no longer called a
+  supported candidate. Rebuild earlier `full` gene-level products before using
+  their tiers.
+- **Portable reports.** Links from a gene to its categories, and back to the
+  contrast, work in the exported copy after its folders are shortened. Make the
+  portable copy from a report built with this version.
+- "Skip to content" moves the focus and keeps the selected category. A link to
+  a category that is not in the page now clears the previous category and
+  disables its downloads until you choose a valid one.
+- The TSV of a module network has the adjusted P value of each gene set in
+  `gsea_padj`. Before, its `padj` column was always empty.
+- `run_lisa_de()` accepts DESeq2 and edgeR results whose gene symbols are the
+  row names.
+- Identifiers are read as text, so analyses `001` and `1` stay different.
+- A gene set that contains every ranked gene is recorded as
+  `covers_whole_ranking` and not tested. Before, it stopped the analysis.
+- In ORA, `ora_lfc_cutoff` must be a finite number of 0 or more. With 0, genes
+  with no change are in neither the UP nor the DOWN list.
+- P values, effects and rankings close to a cutoff keep their exact value when
+  saved, so a value just above the cutoff is not read back as equal to it.
+- When one collection fails, the error names its analysis, collection and cause.
+- A figure drawn earlier in the session no longer changes the text layout of
+  the PNG files of `run_lisa()`, `run_lisa_de()` and `run_lisa_contrast()`, and
+  these functions no longer change the layout of your later PNG figures. Data
+  and results were not affected.
+
 # lisaR 1.1.1 (2026-12-14)
 
 - `run_lisa_de()` now reads numeric factors by their labels rather than by

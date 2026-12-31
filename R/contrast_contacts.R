@@ -183,7 +183,7 @@ lisa_render_contrast_contacts <- function(run_dir, evidence, output_dir, expecte
       tab <- utils::read.delim(file, quote = "", comment.char = "", check.names = FALSE,
         fileEncoding = "UTF-8", colClasses = vapply(proto[intersect(names(proto), header)], class, character(1L)),
         na.strings = if ("gene" %in% names(proto)) NULL else "NA")
-      lisa_contact_restore_columns(tab, name, proto)
+      lisa_contact_restore_columns(lisa_restore_run_ids(tab), name, proto)
     }), fields)
     # The contact index covers only leading-edge genes. The saved DE table
     # can also supply a measured statistic on the side with no LE membership.

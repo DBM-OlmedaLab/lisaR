@@ -17,7 +17,14 @@ run_lisa_de(input, output_dir, comparison_name = NULL,
 paths and file names. Human-readable Unicode belongs in a separate title or
 label field.}
 \item{species}{Species represented by the input identifiers.}
-\item{symbol_col, rank_col, logfc_col, pvalue_col, padj_col}{Explicit input column names.}
+\item{symbol_col, rank_col, logfc_col, pvalue_col, padj_col}{Explicit input column names.
+\code{rank_col} must be a signed statistic for one comparison. Without it, lisaR
+uses a standard test statistic, the \code{rank_value} column of
+\code{\link[=prepare_lisa_de_input]{prepare_lisa_de_input()}} or, if there is
+neither, the effect size. Unsigned statistics are refused, and a table with
+several different rankings asks for this argument.
+\verb{<comparison>_rank_contract.tsv}, in the \code{qc} folder, records the
+choice. Without \code{symbol_col}, DESeq2 and edgeR results use their row names.}
 \item{universes}{Gene-set collections to analyse. The five options are
 \code{"GOBP-C2"}, \code{"GOMF"}, \code{"GOCC"}, \code{"PATHWAYS"} and
 \code{"HALLMARKS"}.}

@@ -1272,6 +1272,8 @@ lisa_rebase_full_receipts <- function(run_dir, tree) {
       colClasses = "character")
     inventory <- identical(basename(marker), "required_family_inventory.tsv")
     if (inventory) {
+      # The owner is an analysis identifier, and "NA" is a valid one.
+      if (is.character(ledger$owner)) ledger$owner[is.na(ledger$owner)] <- "NA"
       if (lisa_path_entry_exists(paste0(marker, ".inputs.rds")))
         fail("aggregate inventory cannot masquerade as an input-proof family")
       # This is a REQUIRED-FAMILY AGGREGATE, never a family completion marker.

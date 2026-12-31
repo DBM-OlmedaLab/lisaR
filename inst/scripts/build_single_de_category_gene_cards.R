@@ -18,7 +18,8 @@ script_dir <- if (length(script_candidates) > 0L) {
 }
 
 read_tsv <- function(path) {
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {
@@ -200,6 +201,15 @@ build_card_plot <- function(evidence, category_id, top_genes) {
     ifelse(category_rows$in_gsea_leading_edge, "GSEA",
            ifelse(category_rows$in_ora_overlap, "ORA", "other"))
   )
+  # [ns]: none of the gene sets behind this row reached the enrichment cutoff.
+  recorded <- "enrichment_supported" %in% names(category_rows)
+  if (recorded) {
+    no_support <- !(as.logical(category_rows$enrichment_supported) %in% TRUE)
+    category_rows$evidence_label[no_support] <- paste(category_rows$evidence_label[no_support], "[ns]")
+  }
+  all_rows <- evidence[evidence$category_id == category_id, , drop = FALSE]
+  support_text <- if (recorded) sprintf(" (%s in significant gene sets; [ns] = none)",
+    length(unique(all_rows$symbol[as.logical(all_rows$enrichment_supported) %in% TRUE]))) else ""
 
   title <- unique(category_rows$category_display_name)[1]
   macrogroup <- unique(category_rows$macrogroup_name)[1]
@@ -207,10 +217,11 @@ build_card_plot <- function(evidence, category_id, top_genes) {
   if (is.na(category_color) || category_color == "") category_color <- "#525252"
 
   header <- sprintf(
-    "%s\n%s | %s supporting genes in full table | showing top %s",
+    "%s\n%s | %s leading-edge or ORA genes%s | showing top %s",
     title,
     macrogroup,
-    length(unique(evidence$symbol[evidence$category_id == category_id])),
+    length(unique(all_rows$symbol)),
+    support_text,
     nrow(category_rows)
   )
   lfc_breaks <- gene_card_lfc_breaks(category_rows$log2FC)

@@ -360,7 +360,7 @@ figures.
 
 ## Share a report: the portable copy
 
-The folder written by lisaR 1.1.1 contains `report_index.html` and `run/`.
+The folder written by lisaR 1.1.2 contains `report_index.html` and `run/`.
 Keep them together. The latter holds the complete, private run, including
 inputs and provenance. Do not send it to collaborators. Reports created
 with earlier versions remain readable in their original layout.

@@ -42,7 +42,7 @@ knitr::include_graphics("figures/lisa-resources.png")
 In R code and in the run records these tables appear as *resources*, each
 with an identifier of the form `name@version`:
 
-| Table | Identifier in lisaR 1.1.1 |
+| Table | Identifier in lisaR 1.1.2 |
 |---|---|
 | Core dictionary | `lisa_dictionary_core@1.0.0` |
 | Expanded dictionary | `lisa_dictionary_expanded@1.0.0` |
@@ -193,7 +193,7 @@ is exactly the expected file before it uses it.
 
 ## Mouse data
 
-lisaR accepts `species = "Mus musculus"`, but version 1.1.1 has no prepared
+lisaR accepts `species = "Mus musculus"`, but version 1.1.2 has no prepared
 route for mouse data. `prepare_lisa_msigdb_resource()` prepares human
 memberships only, and the installed dictionaries and category map are
 registered for human data. If you run `run_lisa()` with
@@ -201,7 +201,7 @@ registered for human data. If you run `run_lisa()` with
 `LISA-RUN-READY-001` and lists `LISA-RESOURCE-023` for the dictionary, the
 memberships and the category map.
 
-To analyse mouse data with lisaR 1.1.1, you register the three tables for
+To analyse mouse data with lisaR 1.1.2, you register the three tables for
 mouse yourself, as in [Use your own dictionary](#use-your-own-dictionary),
 with `species = "Mus musculus"`:
 

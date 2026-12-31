@@ -11,7 +11,8 @@ options(stringsAsFactors = FALSE)
 default_project_dir <- NA_character_
 
 read_tsv <- function(path) {
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {

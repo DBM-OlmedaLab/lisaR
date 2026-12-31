@@ -268,7 +268,7 @@ script that builds a new, larger report next to the first one:
 builder <- system.file("scripts", "build_selected_LISA_report.R",
                        package = "lisaR")
 system2(rscript, c("--vanilla", shQuote(builder),
-  "--source-dir", shQuote(file.path(project, "out")),
+  "--source-dir", shQuote(file.path(project, "out", "run")),
   "--output-dir", shQuote("C:/lisa/riaz-full"),
   "--analyses", "responders_vs_pd_pre,responders_vs_pd_on",
   "--contrasts", "response_separation_by_time",

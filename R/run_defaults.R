@@ -61,7 +61,7 @@ lisa_run_check_id <- function(id, field) {
 # Differential-expression inputs
 # ---------------------------------------------------------------------------
 
-lisa_run_read_de_table <- function(path, field) {
+lisa_run_read_de_table <- function(path, field, text_columns = character()) {
   path <- lisa_run_text(path, field)
   extension <- tolower(tools::file_ext(path))
   if (identical(extension, "rds")) {
@@ -78,9 +78,9 @@ lisa_run_read_de_table <- function(path, field) {
          path, call. = FALSE)
   }
   data <- if (identical(extension, "csv")) {
-    utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE)
+    lisa_read_de_csv(path, text_columns)
   } else if (extension %in% c("tsv", "txt", "tab")) {
-    read_lisa_tsv(path)
+    read_lisa_tsv(path, text_columns = text_columns)
   } else {
     stop(
       "LISA-RUN-DE-003 unsupported table extension '.", extension,
@@ -104,7 +104,7 @@ lisa_run_coerce_de_object <- function(value, field, columns = list()) {
     return(list(data = value, source = "", method = NULL, columns = list()))
   }
   if (is.character(value)) {
-    table <- lisa_run_read_de_table(value, field)
+    table <- lisa_run_read_de_table(value, field, lisa_declared_column(columns$symbol))
     return(list(data = table$data, source = table$source, method = NULL,
                 columns = list()))
   }
@@ -125,16 +125,7 @@ lisa_run_coerce_de_object <- function(value, field, columns = list()) {
     # An LRT `stat` is a likelihood-ratio statistic: non-negative, and with no
     # defensible sign for an unspecified contrast. Ranking on it would fabricate
     # a direction, so it is refused rather than silently signed.
-    # Read the column metadata through the slot rather than through
-    # S4Vectors::mcols(), so this check adds no package dependency for a
-    # conversion that is otherwise pure base R.
-    description <- tryCatch({
-      metadata <- methods::slot(value, "elementMetadata")
-      as.character(metadata[["description"]])
-    }, error = function(e) character())
-    stat_note <- description[grepl("statistic", description, ignore.case = TRUE)]
-    if (length(stat_note) && any(grepl("LRT|likelihood ratio", stat_note,
-                                       ignore.case = TRUE)) &&
+    if (lisa_deseq_stat_is_lrt(value) &&
         (is.null(columns$rank) || identical(columns$rank, "stat"))) {
       stop(
         "LISA-RUN-DE-006 this DESeqResults object comes from a likelihood-ratio ",

@@ -334,12 +334,23 @@ lisa_contrast_evidence_category_products <- function(category_products, category
   unname(out)
 }
 
+lisa_contrast_page_scope <- function(output_dir, collection) {
+  parts <- strsplit(gsub("\\\\", "/", output_dir), "/", fixed = TRUE)[[1L]]
+  parts <- utils::tail(parts[nzchar(parts)], 4L)
+  if (length(parts) == 4L && identical(parts[1:2], c("report_pages", "contrast_evidence")) &&
+      identical(parts[[4L]], as.character(collection))) parts[[3L]] else ""
+}
+
 render_lisa_contrast_evidence <- function(evidence, output_dir, formats = "png",
     variants = c("clean", "percentages", "direction", "dispersion"), report_href = "", category_products = list()) {
   if (!inherits(evidence, "lisa_contrast_evidence")) stop("Expected lisa_contrast_evidence object.", call. = FALSE)
   formats <- unique(tolower(formats[nzchar(formats)])); variants <- unique(variants)
   if (any(!formats %in% c("png", "pdf", "svg"))) stop("Unsupported contrast figure format.", call. = FALSE)
   if (!length(variants) || any(!variants %in% c("clean", "percentages", "direction", "dispersion"))) stop("Unknown contrast navigator variant.", call. = FALSE)
+  # Record the contrast/output scope of this page. Links back from the gene
+  # search use it instead of the folder name, which a portable copy may change.
+  scope <- lisa_contrast_page_scope(output_dir, evidence$metadata$collection)
+  if (nzchar(scope)) evidence$metadata$contrast_scope <- scope
   lisa_guarded_dir_create(output_dir)
   for (dir in c("tables", "assets", "figures")) lisa_guarded_dir_create(file.path(output_dir, dir))
   tables <- evidence[c("categories", "sets", "genes", "leading_edges", "conservation", "provenance")]

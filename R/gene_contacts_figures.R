@@ -31,7 +31,7 @@ lisa_gene_contacts_figures <- function(tables_dir, out_dir, top_genes = 40L,
     na_values <- if ("gene" %in% names(prototype)) NULL else "NA"
     table <- utils::read.delim(path, quote = "", comment.char = "", check.names = FALSE,
       colClasses = types, na.strings = na_values)
-    table <- lisa_contact_restore_columns(table, name, prototype)
+    table <- lisa_contact_restore_columns(lisa_restore_run_ids(table), name, prototype)
     fields <- if (name == "cells") setdiff(names(prototype), "between_share") else names(prototype)
     lisa_require_columns(table, fields, paste("Contact table", name))
     table

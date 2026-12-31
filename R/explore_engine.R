@@ -66,9 +66,10 @@ lisa_explore_catalog_character_fields <- function(catalog) {
 lisa_explore_read_catalog <- function(path) {
   if (!file.exists(path) || !is.finite(file.info(path)$size) ||
       file.info(path)$size == 0) return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "",
-                    comment.char = "", check.names = FALSE,
-                    colClasses = "character", stringsAsFactors = FALSE)
+  lisa_restore_run_ids(
+    utils::read.delim(path, sep = "\t", header = TRUE, quote = "",
+                      comment.char = "", check.names = FALSE,
+                      colClasses = "character", stringsAsFactors = FALSE))
 }
 
 #' Enumerate every figure that can be requested

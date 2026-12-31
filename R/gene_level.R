@@ -14,6 +14,21 @@ lisa_split_leading_edge <- function(value) {
   unique(parts[nzchar(parts)])
 }
 
+# Gene-level tables describe every classified gene set, significant or not.
+# Whether a set supports a claim of enrichment is recorded separately: GSEA
+# sets need a finite NES and an adjusted P at or below the cutoff of the run;
+# ORA sets need the selection recorded by the run, or the ORA cutoff.
+lisa_gene_source_support <- function(table, evidence, cutoff) {
+  padj <- suppressWarnings(as.numeric(table$padj))
+  passes <- is.finite(padj) & padj <= cutoff
+  if (identical(evidence, "gsea")) {
+    evaluable <- is.finite(padj) & is.finite(suppressWarnings(as.numeric(table$NES)))
+    return(list(evaluable = evaluable, supported = evaluable & passes))
+  }
+  if ("selected" %in% names(table)) passes <- is.finite(padj) & as.logical(table$selected) %in% TRUE
+  list(evaluable = is.finite(padj), supported = passes)
+}
+
 build_lisa_gene_level_tables <- function(
   de_table,
   gsea_table,
@@ -25,8 +40,12 @@ build_lisa_gene_level_tables <- function(
   analysis_id = NULL,
   collection = NULL,
   de_padj_cutoff = 0.05,
-  lfc_cutoff = 0.58
+  lfc_cutoff = 0.58,
+  gsea_padj_cutoff = 0.25,
+  ora_padj_cutoff = 0.05
 ) {
+  gsea_padj_cutoff <- lisa_validate_gsea_padj_cutoff(gsea_padj_cutoff, field = "gsea_padj_cutoff")
+  ora_padj_cutoff <- lisa_validate_gsea_padj_cutoff(ora_padj_cutoff, field = "ora_padj_cutoff")
   if (is.character(de_table) && length(de_table) == 1) {
     de_table <- read_lisa_tsv(de_table)
   }
@@ -95,6 +114,9 @@ build_lisa_gene_level_tables <- function(
     ora_table$direction <- rep("", nrow(ora_table))
   }
 
+  gsea_support <- lisa_gene_source_support(gsea_table, "gsea", gsea_padj_cutoff)
+  ora_support <- lisa_gene_source_support(ora_table, "ora", ora_padj_cutoff)
+
   de_table[[symbol_col]] <- toupper(as.character(de_table[[symbol_col]]))
   de_symbols <- as.character(de_table[[symbol_col]])
   de_lookup <- split(de_table, de_symbols)
@@ -137,6 +159,9 @@ build_lisa_gene_level_tables <- function(
       de_is_significant = !is.na(gene_padj) & gene_padj <= de_padj_cutoff,
       in_gsea_leading_edge = source$gsea,
       in_ora_overlap = source$ora,
+      source_evaluable = source$evaluable,
+      source_padj_cutoff = source$cutoff,
+      source_supports_enrichment = source$supported,
       stringsAsFactors = FALSE
     )
   }
@@ -150,7 +175,8 @@ build_lisa_gene_level_tables <- function(
       row_i <- row_i + 1L
       pathway_rows[[row_i]] <- add_gene_source_row(
         gene,
-        list(evidence = "GSEA_LE", nes = suppressWarnings(as.numeric(gsea_table$NES[[i]])), gsea = TRUE, ora = FALSE),
+        list(evidence = "GSEA_LE", nes = suppressWarnings(as.numeric(gsea_table$NES[[i]])), gsea = TRUE, ora = FALSE,
+          evaluable = gsea_support$evaluable[[i]], supported = gsea_support$supported[[i]], cutoff = gsea_padj_cutoff),
         gsea_table[i, , drop = FALSE]
       )
     }
@@ -170,7 +196,8 @@ build_lisa_gene_level_tables <- function(
       row_i <- row_i + 1L
       pathway_rows[[row_i]] <- add_gene_source_row(
         gene,
-        list(evidence = evidence, nes = NA_real_, gsea = FALSE, ora = TRUE),
+        list(evidence = evidence, nes = NA_real_, gsea = FALSE, ora = TRUE,
+          evaluable = ora_support$evaluable[[i]], supported = ora_support$supported[[i]], cutoff = ora_padj_cutoff),
         ora_table[i, , drop = FALSE]
       )
     }
@@ -181,7 +208,8 @@ build_lisa_gene_level_tables <- function(
     "category_display_name", "macrogroup_id", "macrogroup_name", "color",
     "pathway", "source_family", "source_evidence", "source_pathway",
     "source_padj", "source_NES", "log2FC", "rank_value", "padj", "de_direction",
-    "de_is_significant", "in_gsea_leading_edge", "in_ora_overlap"
+    "de_is_significant", "in_gsea_leading_edge", "in_ora_overlap",
+    "source_evaluable", "source_padj_cutoff", "source_supports_enrichment"
   )
   leading_edge <- if (length(pathway_rows) == 0) {
     lisa_empty_df(leading_edge_cols)
@@ -196,7 +224,10 @@ build_lisa_gene_level_tables <- function(
     "in_gsea_leading_edge", "in_ora_overlap", "source_geneset_count",
     "gene_contribution_score", "lisa_support_score", "de_magnitude",
     "de_fdr_score", "min_source_padj", "mean_source_NES",
-    "source_evidence", "source_pathways", "category_recurrence"
+    "source_evidence", "source_pathways", "category_recurrence",
+    "gsea_supported", "ora_supported", "enrichment_supported",
+    "n_gsea_sets_supported", "n_ora_sets_supported", "supported_category_recurrence",
+    "gsea_padj_cutoff", "ora_padj_cutoff"
   )
   if (nrow(leading_edge) == 0) {
     gene_category <- lisa_empty_df(contribution_cols)
@@ -213,6 +244,10 @@ build_lisa_gene_level_tables <- function(
       gene_padj <- suppressWarnings(as.numeric(x$padj[1]))
       de_magnitude <- ifelse(is.na(gene_logfc), 0, abs(gene_logfc))
       de_fdr_score <- ifelse(is.na(gene_padj), 0, -log10(pmax(gene_padj, 1e-300)))
+      supports <- as.logical(x$source_supports_enrichment) %in% TRUE
+      from_gsea <- as.logical(x$in_gsea_leading_edge) %in% TRUE
+      n_gsea_supported <- length(unique(x$source_pathway[supports & from_gsea]))
+      n_ora_supported <- length(unique(x$source_pathway[supports & !from_gsea]))
       score <- sqrt(pmax(lisa_support_score, 0)) * de_magnitude * (1 + de_fdr_score)
       data.frame(
         analysis_id = x$analysis_id[[1]],
@@ -241,6 +276,14 @@ build_lisa_gene_level_tables <- function(
         source_evidence = paste(sort(unique(x$source_evidence)), collapse = ";"),
         source_pathways = paste(sort(unique(x$source_pathway)), collapse = ";"),
         category_recurrence = NA_integer_,
+        gsea_supported = n_gsea_supported > 0L,
+        ora_supported = n_ora_supported > 0L,
+        enrichment_supported = n_gsea_supported + n_ora_supported > 0L,
+        n_gsea_sets_supported = n_gsea_supported,
+        n_ora_sets_supported = n_ora_supported,
+        supported_category_recurrence = NA_integer_,
+        gsea_padj_cutoff = gsea_padj_cutoff,
+        ora_padj_cutoff = ora_padj_cutoff,
         stringsAsFactors = FALSE
       )
     })
@@ -250,6 +293,9 @@ build_lisa_gene_level_tables <- function(
     gene_category <- merge(gene_category, recurrence, by = "symbol", all.x = TRUE, sort = FALSE, suffixes = c("", ".calc"))
     gene_category$category_recurrence <- gene_category$category_recurrence.calc
     gene_category$category_recurrence.calc <- NULL
+    # One row per gene and category, so summing the flags counts categories.
+    gene_category$supported_category_recurrence <- as.integer(stats::ave(
+      as.numeric(gene_category$enrichment_supported), gene_category$symbol, FUN = sum))
     gene_category <- gene_category[order(gene_category$category_id, gene_category$min_source_padj, -gene_category$source_geneset_count), , drop = FALSE]
   }
 
@@ -257,7 +303,8 @@ build_lisa_gene_level_tables <- function(
     "analysis_id", "collection", "category_id", "category_display_name",
     "macrogroup_id", "macrogroup_name", "color", "n_supporting_genes",
     "max_gene_contribution_score", "mean_gene_contribution_score",
-    "min_source_padj", "mean_source_NES", "top_supporting_genes"
+    "min_source_padj", "mean_source_NES", "top_supporting_genes",
+    "n_genes_enrichment_supported", "category_enrichment_supported"
   )
   if (nrow(gene_category) == 0) {
     category_summary <- lisa_empty_df(summary_cols)
@@ -279,6 +326,8 @@ build_lisa_gene_level_tables <- function(
         min_source_padj = lisa_min_or_na(x$min_source_padj),
         mean_source_NES = lisa_mean_or_na(x$mean_source_NES),
         top_supporting_genes = paste(head(unique(x$symbol), 20), collapse = ";"),
+        n_genes_enrichment_supported = length(unique(x$symbol[x$enrichment_supported %in% TRUE])),
+        category_enrichment_supported = any(x$enrichment_supported %in% TRUE),
         stringsAsFactors = FALSE
       )
     }))

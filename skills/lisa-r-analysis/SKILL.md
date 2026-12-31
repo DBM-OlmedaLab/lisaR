@@ -51,7 +51,7 @@ before using these commands in a fresh session. Never substitute a moving branch
 ```r
 install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgsea", update = FALSE, ask = FALSE)
-remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.1",
+remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.2",
                         upgrade = "never", build_vignettes = FALSE)
 ```
 
@@ -59,7 +59,7 @@ Check it:
 
 ```r
 library(lisaR)
-stopifnot(packageVersion("lisaR") == "1.1.1")
+stopifnot(packageVersion("lisaR") == "1.1.2")
 ```
 
 ## 2. Ask before computing
@@ -71,7 +71,7 @@ Confirm with the user:
 - gene symbols compatible with the resource, log2 fold changes, a signed
   ranking statistic, raw P values and adjusted P values. Keep missing
   values as missing; do not convert identifiers or merge duplicates silently;
-- the species (lisaR 1.1.1 has prepared resources for *Homo sapiens* only);
+- the species (lisaR 1.1.2 has prepared resources for *Homo sapiens* only);
 - what a positive value means, in one sentence, for each analysis
   (for example "Higher in treated than in control"). Never guess it;
 - for two analyses, which one is subtracted from which (`contrast`);

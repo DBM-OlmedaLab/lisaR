@@ -955,7 +955,7 @@
     networkPanel.append(graph, tooltip);
     wrap.append(networkPanel, setList, downloadButton(() => saveTsv(
       'network-' + directionTag() + '-' + key.replaceAll(':', '-'),
-      ['record', 'set_id', 'set_label', 'node_number', 'nes', 'padj', 'le_n', 'fill', 'radius',
+      ['record', 'set_id', 'set_label', 'node_number', 'nes', 'gsea_padj', 'le_n', 'fill', 'radius',
         'medoid', 'draw_x', 'draw_y', 'badge_x', 'badge_y', 'set_a', 'set_b', 'jaccard'], records)));
     networkPanel.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !shown) return;

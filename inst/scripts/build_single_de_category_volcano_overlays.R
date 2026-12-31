@@ -17,7 +17,8 @@ script_dir <- dirname(normalizePath(script_file))
 source(file.path(script_dir, "lisa_plot_metadata.R"))
 
 read_tsv <- function(path) {
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {
@@ -208,7 +209,7 @@ build_volcano <- function(de, evidence, category_id, cfg) {
         cfg$plot_metadata,
         prefix = macrogroup,
         suffix = sprintf(
-          "%s | %s supporting genes highlighted", cfg$universe, length(highlight)
+          "%s | %s leading-edge or ORA genes highlighted", cfg$universe, length(highlight)
         )
       ),
       x = "log2FC",
@@ -285,7 +286,7 @@ write_volcanoes <- function(de, evidence, category_ids, paths, cfg) {
     source_rows$plot_subtitle <- lisa_plot_subtitle(
       cfg$plot_metadata,
       prefix = unique(rows$macrogroup_name)[1],
-      suffix = sprintf("%s | %s supporting genes highlighted", cfg$universe, length(unique(rows$symbol)))
+      suffix = sprintf("%s | %s leading-edge or ORA genes highlighted", cfg$universe, length(unique(rows$symbol)))
     )
     source_rows$selected_for_plot <- TRUE
     source_rows$highlighted <- source_rows$symbol %in% rows$symbol

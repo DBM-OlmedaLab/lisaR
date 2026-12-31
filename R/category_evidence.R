@@ -9,8 +9,8 @@
 lisa_evidence_read <- function(x) {
   if (is.null(x)) return(data.frame())
   if (is.character(x) && length(x) == 1L) {
-    return(utils::read.delim(x, sep = "\t", quote = "", comment.char = "",
-      check.names = FALSE, stringsAsFactors = FALSE, colClasses = "character"))
+    return(lisa_restore_run_ids(utils::read.delim(x, sep = "\t", quote = "", comment.char = "",
+      check.names = FALSE, stringsAsFactors = FALSE, colClasses = "character")))
   }
   as.data.frame(x, stringsAsFactors = FALSE)
 }

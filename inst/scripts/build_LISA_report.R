@@ -86,7 +86,8 @@ read_tsv <- function(path) {
   if (!file.exists(path) || file.info(path)$size == 0) return(data.frame())
   first_line <- readLines(path, n = 1, warn = FALSE)
   if (length(first_line) == 0 || !nzchar(trimws(first_line[[1]]))) return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 # Native KEGG maps are rendered inside the run whenever run_kegg_maps was

@@ -34,12 +34,13 @@ lisa_tag_duplicate_audit <- function(audit, input_class) {
 lisa_materialize_effective_input <- function(data, analysis_id, input_class,
                                              source_path, output_dir, policy,
                                              duplicate_resolution_path,
-                                             source_rows) {
+                                             source_rows,
+                                             exact_columns = character()) {
   effective_path <- file.path(
     output_dir, "effective_inputs",
     paste0(analysis_id, "_", input_class, ".tsv")
   )
-  write_lisa_tsv(data, effective_path)
+  write_lisa_tsv(data, effective_path, exact_columns = exact_columns)
   list(
     path = effective_path,
     receipt = data.frame(
@@ -243,11 +244,14 @@ run_lisa_pipeline_from_config <- function(config_path) {
   resource_genes <- read_lisa_tsv(term2gene_resource$path)$gene_symbol
   preflight <- lapply(seq_len(nrow(de_index)), function(i) {
     row <- de_index[i, , drop = FALSE]
+    declared <- stats::setNames(lapply(c("symbol", "logfc", "padj", "rank", "pvalue", "gene_id"),
+      function(key) lisa_index_column(row, paste0(key, "_col"))),
+      c("symbol", "logfc", "padj", "rank", "pvalue", "gene_id"))
     columns <- list(
-      symbol = if ("symbol_col" %in% names(row)) row$symbol_col[[1]] else "symbol",
-      logfc = if ("logfc_col" %in% names(row)) row$logfc_col[[1]] else "log2FoldChange",
-      padj = if ("padj_col" %in% names(row)) row$padj_col[[1]] else "padj",
-      rank = if ("rank_col" %in% names(row)) row$rank_col[[1]] else "rank_value",
+      symbol = declared$symbol %||% "symbol",
+      logfc = declared$logfc %||% "log2FoldChange",
+      padj = declared$padj %||% "padj",
+      rank = declared$rank %||% "rank_value",
       custom = if (identical(validated_config$evidence$mode, "custom")) {
         list(
           required_columns = validated_config$evidence$required,
@@ -261,7 +265,12 @@ run_lisa_pipeline_from_config <- function(config_path) {
       columns = columns, duplicate_policy = validated_config$duplicate_policies$de_table_duplicate_policy,
       file = row$de_path[[1]], warning_action = as.character(lisa_config_get(pipeline, "sufficiency_action", "warn")),
       ignore_reason = as.character(lisa_config_get(pipeline, "sufficiency_ignore_reason", "")),
-      resource_genes = resource_genes, analysis_id = row$analysis_id[[1]])
+      resource_genes = resource_genes, analysis_id = row$analysis_id[[1]],
+      text_columns = c(declared$symbol, declared$gene_id))
+    # Resolve and check the ranking here, with the engine's own code, so that a
+    # missing, ambiguous or unsigned ranking stops the run before any GSEA.
+    standardized <- lisa_preflight_ranking(result$data, declared, row$analysis_id[[1]])
+    row$rank_col <- standardized$rank_mapping$source
     duplicate_path <- file.path(output_dir, "duplicate_resolution", paste0(row$analysis_id[[1]], "_duplicate_resolution.tsv"))
     lisa_guarded_dir_create(dirname(duplicate_path))
     duplicate_audit <- lisa_tag_duplicate_audit(result$duplicate_resolution, "de_table")
@@ -269,7 +278,9 @@ run_lisa_pipeline_from_config <- function(config_path) {
     de_effective <- lisa_materialize_effective_input(
       result$data, row$analysis_id[[1]], "de_table", row$de_path[[1]], output_dir,
       validated_config$duplicate_policies$de_table_duplicate_policy, duplicate_path,
-      source_rows = nrow(read_lisa_tsv(row$de_path[[1]]))
+      source_rows = nrow(read_lisa_tsv(row$de_path[[1]])),
+      exact_columns = standardized$column_mapping$source_column[
+        standardized$column_mapping$standard_column %in% c("rank_value", "log2FoldChange", "padj", "pvalue")]
     )
     row$de_path[[1]] <- de_effective$path
     receipts[[length(receipts) + 1L]] <- de_effective$receipt
@@ -326,6 +337,8 @@ run_lisa_pipeline_from_config <- function(config_path) {
     }
     list(
       row = row,
+      ranking = lisa_rank_contract_table(row$analysis_id[[1]], standardized,
+        make_rank_vector(standardized$de), lisa_index_column(row, "positive_direction")),
       preflight = data.frame(analysis_id = row$analysis_id[[1]], evidence_mode = result$evidence$mode,
         warnings = paste(result$warnings, collapse = " | "), duplicate_resolution = duplicate_path, stringsAsFactors = FALSE),
       receipts = do.call(rbind, receipts)
@@ -333,6 +346,7 @@ run_lisa_pipeline_from_config <- function(config_path) {
   })
   de_index <- do.call(rbind, lapply(preflight, `[[`, "row"))
   write_lisa_tsv(do.call(rbind, lapply(preflight, `[[`, "preflight")), file.path(output_dir, "scientific_preflight.tsv"))
+  write_lisa_tsv(do.call(rbind, lapply(preflight, `[[`, "ranking")), file.path(output_dir, "rank_contract.tsv"))
   write_lisa_tsv(do.call(rbind, lapply(preflight, `[[`, "receipts")), file.path(output_dir, "effective_inputs.tsv"))
   # The scientific computation is always the bounded standard layer. With
   # report mode "full" the FULL presentation products, and with run_kegg_maps
@@ -569,7 +583,8 @@ lisa_render_kegg_maps_extension <- function(source_run, output_dir,
     lisa_extension_stage_files(source_run, work_root, rel)
     prefix <- lisa_extension_file_label_prefix(gsea_paths[[1L]], analysis_id)
     built <- lisa_build_single_gene_level_tables(analysis_id, collection,
-      file.path(work_root, "outputs"), prefix)
+      file.path(work_root, "outputs"), prefix,
+        source_outputs = file.path(source_run, "outputs"))
     if (!identical(built$status, "completed")) {
       rows[[length(rows) + 1L]] <- lisa_post_status_row("single_de_kegg_pathway_painter", analysis_id, "", collection,
         built$status, built$output_path, built$message)

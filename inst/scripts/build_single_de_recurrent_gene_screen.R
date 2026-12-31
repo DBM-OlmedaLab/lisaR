@@ -16,7 +16,8 @@ script_file <- sub(
 source(system.file("scripts/lisa_plot_metadata.R", package = "lisaR"), local = TRUE)
 
 read_tsv <- function(path) {
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {
@@ -126,16 +127,20 @@ collapse_top_categories <- function(df, n = 0) {
   paste(vals, collapse = " | ")
 }
 
-support_tier <- function(category_count, macrogroup_count, de_sig, abs_lfc, le_count, ora_count, cfg) {
+# Candidates need recurrence among categories whose gene sets passed the
+# enrichment cutoff. Recurrence among all categories, significant or not, is
+# descriptive and can only give "recurrent_only".
+support_tier <- function(category_count, supported_category_count, supported_macrogroup_count,
+                         de_sig, abs_lfc, le_count, ora_count, cfg) {
   evidence_supported <- (le_count >= 2) | (ora_count >= 1)
   effect_supported <- de_sig & !is.na(abs_lfc) & abs_lfc >= cfg$lfc_cutoff
-  if (category_count >= cfg$min_high_categories &&
-      macrogroup_count >= cfg$min_high_macrogroups &&
+  if (supported_category_count >= cfg$min_high_categories &&
+      supported_macrogroup_count >= cfg$min_high_macrogroups &&
       effect_supported &&
       evidence_supported) {
     return("high_support_recurrent_candidate")
   }
-  if (category_count >= cfg$min_recurrent_categories &&
+  if (supported_category_count >= cfg$min_recurrent_categories &&
       effect_supported &&
       evidence_supported) {
     return("moderate_support_recurrent_candidate")
@@ -147,6 +152,13 @@ support_tier <- function(category_count, macrogroup_count, de_sig, abs_lfc, le_c
 }
 
 build_recurrent_summary <- function(evidence, cfg) {
+  required <- c("gsea_supported", "ora_supported")
+  if (!all(required %in% names(evidence))) {
+    stop("LISA-GENE-LEVEL-002 the gene-level evidence does not record which gene sets passed the ",
+      "enrichment cutoff. Rebuild the gene-level tables with this version of lisaR.", call. = FALSE)
+  }
+  evidence$gsea_supported_bool <- as.logical(evidence$gsea_supported) %in% TRUE
+  evidence$ora_supported_bool <- as.logical(evidence$ora_supported) %in% TRUE
   evidence$symbol <- toupper(safe_chr(evidence$symbol))
   evidence$category_id <- safe_chr(evidence$category_id)
   evidence$macrogroup_id <- safe_chr(evidence$macrogroup_id)
@@ -167,6 +179,11 @@ build_recurrent_summary <- function(evidence, cfg) {
     macrogroup_count <- length(unique(df$macrogroup_id[df$macrogroup_id != ""]))
     gsea_count <- length(unique(df$category_id[df$in_gsea_leading_edge_bool %in% TRUE]))
     ora_count <- length(unique(df$category_id[df$in_ora_overlap_bool %in% TRUE]))
+    supported <- df$gsea_supported_bool | df$ora_supported_bool
+    supported_category_count <- length(unique(df$category_id[supported & df$category_id != ""]))
+    supported_macrogroup_count <- length(unique(df$macrogroup_id[supported & df$macrogroup_id != ""]))
+    gsea_supported_count <- length(unique(df$category_id[df$gsea_supported_bool]))
+    ora_supported_count <- length(unique(df$category_id[df$ora_supported_bool]))
     de_sig <- any(df$de_is_significant_bool %in% TRUE)
     lfc_values <- df$log2FC_num[!is.na(df$log2FC_num)]
     lfc <- if (length(lfc_values) > 0) lfc_values[1] else NA_real_
@@ -182,11 +199,12 @@ build_recurrent_summary <- function(evidence, cfg) {
     if (!is.finite(source_geneset_total)) source_geneset_total <- NA_real_
     tier <- support_tier(
       category_count = category_count,
-      macrogroup_count = macrogroup_count,
+      supported_category_count = supported_category_count,
+      supported_macrogroup_count = supported_macrogroup_count,
       de_sig = de_sig,
       abs_lfc = abs(lfc),
-      le_count = gsea_count,
-      ora_count = ora_count,
+      le_count = gsea_supported_count,
+      ora_count = ora_supported_count,
       cfg = cfg
     )
     data.frame(
@@ -197,6 +215,10 @@ build_recurrent_summary <- function(evidence, cfg) {
       macrogroup_count = macrogroup_count,
       gsea_leading_edge_category_count = gsea_count,
       ora_overlap_category_count = ora_count,
+      supported_category_count = supported_category_count,
+      supported_macrogroup_count = supported_macrogroup_count,
+      gsea_supported_category_count = gsea_supported_count,
+      ora_supported_category_count = ora_supported_count,
       source_geneset_count_total = source_geneset_total,
       max_gene_contribution_score = contribution_max,
       mean_gene_contribution_score = contribution_mean,
@@ -208,7 +230,7 @@ build_recurrent_summary <- function(evidence, cfg) {
       recurrent_support_tier = tier,
       macrogroups = collapse_unique(df$macrogroup_name),
       top_contributing_categories = collapse_top_categories(df, cfg$top_categories),
-      interpretation_note = "Recurrent association across LISA categories; this is a prioritization signal, not causal driver evidence.",
+      interpretation_note = "category_count includes gene sets that did not reach the enrichment cutoff; supported_category_count does not. This is a prioritization signal, not causal driver evidence.",
       stringsAsFactors = FALSE
     )
   })
@@ -238,6 +260,10 @@ empty_recurrent_summary <- function() {
     macrogroup_count = integer(),
     gsea_leading_edge_category_count = integer(),
     ora_overlap_category_count = integer(),
+    supported_category_count = integer(),
+    supported_macrogroup_count = integer(),
+    gsea_supported_category_count = integer(),
+    ora_supported_category_count = integer(),
     source_geneset_count_total = numeric(),
     max_gene_contribution_score = numeric(),
     mean_gene_contribution_score = numeric(),
@@ -307,7 +333,7 @@ build_plot <- function(summary, cfg) {
       subtitle = lisa_plot_subtitle(
         cfg$plot_metadata,
         suffix = sprintf(
-          "%s | recurrence is a prioritization signal, not causal evidence",
+          "%s | all categories, including non-significant gene sets | candidate tiers need significant gene sets",
           cfg$universe
         )
       ),
@@ -371,7 +397,8 @@ write_readme <- function(path, cfg) {
     "Cross-category recurrent gene screen",
     "",
     "Purpose",
-    "This output summarizes genes that appear across multiple altered LISA categories.",
+    "This output summarizes genes that appear across multiple LISA categories.",
+    "The recurrence counts are descriptive: they include gene sets that did not reach the enrichment cutoff.",
     "The recurrence signal is intended for prioritization and interpretation, not as causal evidence.",
     "",
     "Important caution",
@@ -379,22 +406,26 @@ write_readme <- function(path, cfg) {
     "They are recurrent candidates for follow-up because they combine category breadth with DE/effect and enrichment support.",
     "",
     "Support tiers",
-    sprintf("- high_support_recurrent_candidate: category_count >= %s, macrogroup_count >= %s, DE significant at padj <= %.3g, |log2FC| >= %.3g, and enrichment support.",
+    sprintf("- high_support_recurrent_candidate: supported_category_count >= %s, supported_macrogroup_count >= %s, DE significant at padj <= %.3g, |log2FC| >= %.3g, and enrichment support.",
             cfg$min_high_categories, cfg$min_high_macrogroups, cfg$de_padj_cutoff, cfg$lfc_cutoff),
-    sprintf("- moderate_support_recurrent_candidate: category_count >= %s, DE significant at padj <= %.3g, |log2FC| >= %.3g, and enrichment support.",
+    sprintf("- moderate_support_recurrent_candidate: supported_category_count >= %s, DE significant at padj <= %.3g, |log2FC| >= %.3g, and enrichment support.",
             cfg$min_recurrent_categories, cfg$de_padj_cutoff, cfg$lfc_cutoff),
     sprintf("- recurrent_only: category_count >= %s but incomplete DE/effect/enrichment support.", cfg$min_recurrent_categories),
     "- limited_recurrence: below the recurrence threshold.",
     "",
-    "Enrichment support means at least two GSEA leading-edge category hits or at least one ORA-overlap category hit.",
+    "A category supports a gene when the gene is in the leading edge of a gene set with GSEA adjusted P at or below the cutoff of the run,",
+    "or in the overlap of a gene set selected by ORA. This is the significance of the gene set, not of the category or of the gene.",
+    "Enrichment support means at least two GSEA-supported categories or at least one ORA-supported category.",
     "",
     "Key columns",
     "- category_count: number of LISA categories containing the gene.",
     "- macrogroup_count: number of LISA macrogroups containing the gene.",
     "- gsea_leading_edge_category_count: number of categories where the gene is in a GSEA leading edge.",
     "- ora_overlap_category_count: number of categories where the gene appears in ORA overlap.",
+    "- supported_category_count, supported_macrogroup_count: the same counts, only with gene sets that reached the enrichment cutoff.",
+    "- gsea_supported_category_count, ora_supported_category_count: supported categories by source.",
     "- max_gene_contribution_score and mean_gene_contribution_score: previous display-ranking score summarized across categories.",
-    "- top_contributing_categories: highest-scoring categories supporting the recurrent signal.",
+    "- top_contributing_categories: highest-scoring categories containing the gene, significant or not.",
     "",
     "This is post-processing of the existing gene-level evidence table; no DE, GSEA, ORA, or LISA step is rerun."
   )

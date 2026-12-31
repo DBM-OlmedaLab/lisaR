@@ -15,7 +15,8 @@ read_tsv <- function(path) {
   if (file.info(path)$size == 0L) return(data.frame())
   first_lines <- readLines(path, n = 2L, warn = FALSE)
   if (length(first_lines) == 0L || !any(nzchar(trimws(first_lines)))) return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {

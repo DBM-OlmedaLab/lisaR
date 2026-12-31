@@ -26,7 +26,7 @@ lisa_report_member_eligibility <- function(gsea, fail) {
     eligible <- x$eligible_for_gsea
     status <- as.character(x$gsea_eligibility_status)
     result <- as.character(x$gsea_result_status)
-    reasons <- c("below_min_size", "above_max_size", "no_rank_overlap")
+    reasons <- c("below_min_size", "above_max_size", "no_rank_overlap", "covers_whole_ranking")
     if (!is.logical(eligible) || anyNA(eligible) || anyNA(status) || anyNA(result) ||
         any(!status %in% c("eligible", reasons)) ||
         any(!result %in% c("tested", reasons)))
@@ -52,10 +52,20 @@ lisa_report_member_eligibility <- function(gsea, fail) {
         length(unique(sizes$min_gs_size)) > 1L || length(unique(sizes$max_gs_size)) > 1L)
       fail("invalid recorded GSEA size bounds")
     n <- sizes$ranked_gene_count
+    # Runs that record the length of the ranking can prove that a set covered
+    # it completely. Without that record the exclusion has no saved evidence.
+    whole <- rep(FALSE, length(n))
+    if ("ranking_gene_count" %in% names(x)) {
+      total <- lisa_nes_number(x$ranking_gene_count, "ranking_gene_count")
+      if (any(!is.finite(total) | total < n | total != floor(total)) || length(unique(total)) > 1L)
+        fail("invalid recorded ranking size")
+      whole <- n == total
+    }
     expected <- ifelse(n == 0, "no_rank_overlap", ifelse(n < sizes$min_gs_size,
-      "below_min_size", ifelse(n > sizes$max_gs_size, "above_max_size", "eligible")))
+      "below_min_size", ifelse(n > sizes$max_gs_size, "above_max_size",
+        ifelse(whole, "covers_whole_ranking", "eligible"))))
     if (any(status != expected) ||
-        any(eligible != (n >= sizes$min_gs_size & n <= sizes$max_gs_size)))
+        any(eligible != (n >= sizes$min_gs_size & n <= sizes$max_gs_size & !whole)))
       fail("GSEA eligibility disagrees with recorded size bounds")
   }
   # Dictionary fan-out and identical repeats are legitimate; one source set

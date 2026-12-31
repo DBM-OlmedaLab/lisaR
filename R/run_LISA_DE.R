@@ -93,6 +93,7 @@ run_LISA_DE <- function(
     gsea_padj_cutoff,
     field = "gsea_padj_cutoff"
   )
+  if (isTRUE(run_ora)) ora_lfc_cutoff <- lisa_validate_ora_lfc_cutoff(ora_lfc_cutoff)
   valid_lisa_dictionaries <- c("core", "expanded", "broad_sensitivity")
   if (is.null(lisa_dictionary_path)) {
     if (length(lisa_dictionary) == 1 && identical(lisa_dictionary, "all")) {
@@ -271,7 +272,12 @@ run_LISA_DE <- function(
 
   log_msg(verbose, "Reading DE input")
   input_type_resolved <- resolve_input_type(input, input_type)
-  de <- extract_de_table(input, input_type_resolved, deseq2_contrast, deseq2_name)
+  de <- extract_de_table(input, input_type_resolved, deseq2_contrast, deseq2_name,
+    text_columns = c(lisa_declared_column(symbol_col), lisa_declared_column(gene_id_col)))
+  if (is.null(lisa_declared_column(symbol_col)) &&
+      input_type_resolved %in% c("deseq2_dds", "deseq2_results", "edger")) {
+    symbol_col <- lisa_object_symbol_column(de)
+  }
   std <- standardize_de_table(
     de,
     symbol_col = symbol_col,
@@ -281,8 +287,9 @@ run_LISA_DE <- function(
     pvalue_col = pvalue_col,
     gene_id_col = gene_id_col
   )
-  symbol_source <- std$column_mapping$source_column[std$column_mapping$standard_column == "symbol"]
-  lisa_check_identifier_overlap(de[[symbol_source]], term2gene_raw$gene_symbol, comparison_name)
+  for (note in std$rank_mapping$warnings) warning(note, call. = FALSE)
+  # Use the standardized symbols: they may come from the row names of an object.
+  lisa_check_identifier_overlap(std$de$symbol, term2gene_raw$gene_symbol, comparison_name)
   comparison_name <- safe_file_label(comparison_name)
   file_label_prefix <- safe_file_label(file_label_prefix %||% "LISA")
   input_receipt_path <- NULL
@@ -345,6 +352,13 @@ run_LISA_DE <- function(
     data.frame(symbol = names(ranks), rank_value = as.numeric(ranks), stringsAsFactors = FALSE),
     file.path(dirs$inputs, paste0(comparison_name, "_ranked_genes.tsv"))
   )
+
+  rank_contract <- lisa_rank_contract_table(comparison_name, std, ranks, positive_direction)
+  write_tsv_local(rank_contract, file.path(dirs$qc, paste0(comparison_name, "_rank_contract.tsv")))
+  if (rank_contract$n_tied_genes > 0L) {
+    log_msg(verbose, "%d genes share a ranking value (%d groups); ties keep the input row order",
+      rank_contract$n_tied_genes, rank_contract$n_tie_groups)
+  }
 
   ranking_qc <- data.frame(
     comparison = comparison_name,
@@ -1256,14 +1270,19 @@ build_lisa_gsea_ledger <- function(term2gene, lisa_dict, ranks,
     membership[ids], function(value) length(intersect(value, ranked)),
     integer(1L)
   )
-  eligible <- ranked_size >= min_gs_size & ranked_size <= max_gs_size
+  # A set that contains every ranked gene has no comparison genes left, so its
+  # enrichment score is undefined. It stays in the ledger as not evaluable.
+  within_size <- ranked_size >= min_gs_size & ranked_size <= max_gs_size
+  covers_ranking <- within_size & ranked_size == length(ranked)
+  eligible <- within_size & !covers_ranking
   eligibility_status <- ifelse(
     ranked_size == 0L,
     "no_rank_overlap",
     ifelse(
       ranked_size < min_gs_size,
       "below_min_size",
-      ifelse(ranked_size > max_gs_size, "above_max_size", "eligible")
+      ifelse(ranked_size > max_gs_size, "above_max_size",
+        ifelse(covers_ranking, "covers_whole_ranking", "eligible"))
     )
   )
 
@@ -1282,6 +1301,7 @@ build_lisa_gsea_ledger <- function(term2gene, lisa_dict, ranks,
     term2gene_source_family = infer_source_family(ids),
     source_gene_count = total_size,
     ranked_gene_count = ranked_size,
+    ranking_gene_count = rep(length(ranked), length(ids)),
     min_gs_size = rep(as.integer(min_gs_size), length(ids)),
     max_gs_size = rep(as.integer(max_gs_size), length(ids)),
     included_in_gsea_universe = rep(TRUE, length(ids)),
@@ -1568,7 +1588,8 @@ resolve_input_type <- function(input, input_type) {
   "de_table"
 }
 
-extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name) {
+extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name,
+                             text_columns = character()) {
   obj <- input
   if (is.character(input) && length(input) == 1) {
     if (grepl("\\.rds$", input, ignore.case = TRUE)) {
@@ -1577,8 +1598,8 @@ extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name) {
         "an RDS path reached extraction without passing the explicit trusted-RDS boundary."
       )
     }
-    if (grepl("\\.csv$", input, ignore.case = TRUE)) return(utils::read.csv(input, stringsAsFactors = FALSE, check.names = FALSE))
-    if (grepl("\\.(tsv|txt)$", input, ignore.case = TRUE)) return(read_tsv_local(input))
+    if (grepl("\\.csv$", input, ignore.case = TRUE)) return(lisa_read_de_csv(input, text_columns))
+    if (grepl("\\.(tsv|txt)$", input, ignore.case = TRUE)) return(read_lisa_tsv(input, text_columns = text_columns))
   }
   if (input_type == "deseq2_dds") {
     lisa_require_optional("DESeq2", "extracting results from a DESeq2 object")
@@ -1621,7 +1642,7 @@ extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name) {
           call. = FALSE
         )
       }
-      return(as.data.frame(DESeq2::results(obj, name = deseq2_name)))
+      return(lisa_deseq_result_frame(DESeq2::results(obj, name = deseq2_name)))
     }
     valid_character_contrast <- is.character(deseq2_contrast) &&
       length(deseq2_contrast) == 3L &&
@@ -1650,9 +1671,9 @@ extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name) {
         call. = FALSE
       )
     }
-    return(as.data.frame(DESeq2::results(obj, contrast = deseq2_contrast)))
+    return(lisa_deseq_result_frame(DESeq2::results(obj, contrast = deseq2_contrast)))
   }
-  if (input_type == "deseq2_results") return(as.data.frame(obj))
+  if (input_type == "deseq2_results") return(lisa_deseq_result_frame(obj))
   if (input_type == "edger") {
     if (inherits(obj, "DGEList")) {
       stop(
@@ -1665,12 +1686,24 @@ extract_de_table <- function(input, input_type, deseq2_contrast, deseq2_name) {
   as.data.frame(obj)
 }
 
+# DESeq2 and edgeR keep feature identifiers in the row names. Use them when no
+# symbol column exists; default sequential row names are not identifiers.
+lisa_object_symbol_column <- function(de) {
+  known <- c("human_symbol", "symbol", "gene_symbol", "gene_name", "external_gene_name", "rowname")
+  ids <- rownames(de)
+  if (any(known %in% tolower(names(de))) || is.null(ids) || !length(ids) ||
+      identical(as.character(ids), as.character(seq_len(nrow(de))))) return(NULL)
+  "rowname"
+}
+
 standardize_de_table <- function(de, symbol_col, rank_col, logfc_col, padj_col, pvalue_col, gene_id_col) {
+  unsigned <- attr(de, "lisa_unsigned_columns")
   de_raw <- as.data.frame(de)
   de <- de_raw
   if (!is.null(rownames(de)) && !any(grepl("^rowname$", tolower(colnames(de))))) de$rowname <- rownames(de)
 
   pick <- function(user_col, candidates, required = TRUE) {
+    user_col <- lisa_declared_column(user_col)
     if (!is.null(user_col)) {
       if (!user_col %in% colnames(de)) stop(sprintf("Column not found: %s", user_col), call. = FALSE)
       return(user_col)
@@ -1688,21 +1721,11 @@ standardize_de_table <- function(de, symbol_col, rank_col, logfc_col, padj_col, 
   pval_source <- pick(pvalue_col, c("pvalue", "PValue", "P.Value", "p_val"), required = FALSE)
   gene_id_source <- pick(gene_id_col, c("gene_id", "ensembl", "ensembl_id", "id", "rowname"), required = FALSE)
 
-  if (!is.null(rank_col)) {
-    rank_source <- pick(rank_col, rank_col)
-    rank_mode <- "explicit"
-  } else {
-    rank_source <- pick(NULL, c("wald_stat", "stat", "Wald", "score", "t", "z"), required = FALSE)
-    rank_mode <- "stat"
-    if (is.na(rank_source) && !is.na(logfc_source)) {
-      rank_source <- logfc_source
-      rank_mode <- "logfc"
-    }
-    if (is.na(rank_source) && !is.na(logfc_source) && !is.na(pval_source)) rank_mode <- "signed_logp"
-    if (is.na(rank_source) && rank_mode != "signed_logp") {
-      stop("Could not infer ranking column. Provide rank_col, or logfc_col plus pvalue_col.", call. = FALSE)
-    }
-  }
+  rank_declared <- lisa_declared_column(rank_col)
+  if (!is.null(rank_declared)) pick(rank_declared, rank_declared)
+  selected <- lisa_select_rank_source(de, rank_declared, logfc_source, padj_source,
+    pval_source, unsigned)
+  rank_source <- selected$source
 
   # Numeric DE columns may arrive from an R data frame as factors.  Coercing a
   # factor directly with as.numeric() returns its internal level codes, which
@@ -1740,15 +1763,15 @@ standardize_de_table <- function(de, symbol_col, rank_col, logfc_col, padj_col, 
     pvalue = numeric_statistic(pval_source, "pvalue"),
     stringsAsFactors = FALSE
   )
-  if (rank_mode == "signed_logp") {
-    out$rank_value <- sign(out$log2FoldChange) * -log10(pmax(out$pvalue, 1e-300))
-  } else {
-    out$rank_value <- numeric_statistic(rank_source, "rank")
-  }
+  out$rank_value <- numeric_statistic(rank_source, "rank")
   if (!any(is.finite(out$rank_value))) {
     stop("LISA-DE-INPUT-011 at least one finite signed rank is required.", call. = FALSE)
   }
-  out <- out[!is.na(out$symbol) & out$symbol != "" & !is.na(out$rank_value), , drop = FALSE]
+  has_symbol <- !is.na(out$symbol) & out$symbol != ""
+  has_rank <- !is.na(out$rank_value)
+  n_without_symbol <- sum(!has_symbol)
+  n_without_rank <- sum(has_symbol & !has_rank)
+  out <- out[has_symbol & has_rank, , drop = FALSE]
   out$symbol <- toupper(out$symbol)
   duplicate_symbols <- unique(out$symbol[duplicated(out$symbol)])
   if (length(duplicate_symbols)) {
@@ -1763,7 +1786,14 @@ standardize_de_table <- function(de, symbol_col, rank_col, logfc_col, padj_col, 
     source_column = c(gene_id_source, symbol_source, rank_source, logfc_source, padj_source, pval_source),
     stringsAsFactors = FALSE
   )
-  list(de = out, de_raw = de_raw, column_mapping = mapping)
+  direction <- lisa_check_rank_direction(out$rank_value, out$log2FoldChange,
+    rank_source, selected$selection)
+  list(de = out, de_raw = de_raw, column_mapping = mapping,
+    rank_mapping = list(source = rank_source, selection = selected$selection,
+      alternatives = selected$alternatives, sign_check = direction$status,
+      n_comparable = direction$n_comparable, n_discordant = direction$n_discordant,
+      n_without_symbol = n_without_symbol, n_without_rank = n_without_rank,
+      warnings = c(selected$warnings, direction$warnings)))
 }
 
 make_rank_vector <- function(de) {
@@ -1807,12 +1837,22 @@ run_fgsea_lisa <- function(pathways, ranks, min_gs_size, max_gs_size, n_threads,
   out
 }
 
+# UP and DOWN must be disjoint: a gene with zero effect belongs to neither.
+lisa_validate_ora_lfc_cutoff <- function(value) {
+  if (!is.numeric(value) || length(value) != 1L || is.na(value) || !is.finite(value) || value < 0) {
+    stop("LISA-ORA-001 ora_lfc_cutoff must be one finite number equal to or greater than 0.",
+      call. = FALSE)
+  }
+  as.numeric(value)
+}
+
 run_lisa_ora <- function(de, term2gene, lisa_dict, ora_padj_cutoff, ora_lfc_cutoff,
                          analysis_id = "unspecified", collection = "unspecified") {
+  ora_lfc_cutoff <- lisa_validate_ora_lfc_cutoff(ora_lfc_cutoff)
   if (!all(c("log2FoldChange", "padj") %in% colnames(de))) return(data.frame())
   bg <- unique(de$symbol[!is.na(de$symbol) & de$symbol != ""])
-  up <- unique(de$symbol[!is.na(de$padj) & de$padj <= ora_padj_cutoff & !is.na(de$log2FoldChange) & de$log2FoldChange >= ora_lfc_cutoff])
-  down <- unique(de$symbol[!is.na(de$padj) & de$padj <= ora_padj_cutoff & !is.na(de$log2FoldChange) & de$log2FoldChange <= -ora_lfc_cutoff])
+  up <- unique(de$symbol[!is.na(de$padj) & de$padj <= ora_padj_cutoff & !is.na(de$log2FoldChange) & de$log2FoldChange > 0 & de$log2FoldChange >= ora_lfc_cutoff])
+  down <- unique(de$symbol[!is.na(de$padj) & de$padj <= ora_padj_cutoff & !is.na(de$log2FoldChange) & de$log2FoldChange < 0 & de$log2FoldChange <= -ora_lfc_cutoff])
   rbind(
     run_ora_one(up, bg, term2gene, lisa_dict, "UP", ora_padj_cutoff,
                 analysis_id = analysis_id, collection = collection),

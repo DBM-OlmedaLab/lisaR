@@ -244,6 +244,7 @@ assignments. A run records what it used, so that you can check it later:
 | `effective_environment.tsv` | The version of R and of every package used, including `fgsea` and `hommel` |
 | `resource_inventory.tsv` | The dictionary, category map and gene-set memberships used, with their checksums |
 | `…_ranking_qc.tsv`, in the `qc` folder of each collection | The ranking column, the number of genes and gene sets, and the GSEA settings |
+| `rank_contract.tsv` | For each analysis, the ranking column and why it was chosen, the genes left out, the comparison of signs with the log2 fold change, and the tied genes |
 | `run_manifest.tsv` | Files covered by the run manifest, with sizes and checksums |
 
 `verify_lisa_run()` checks the overview and the files listed in the manifest. It reports

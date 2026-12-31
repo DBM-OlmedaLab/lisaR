@@ -202,7 +202,7 @@ render_gene_card <- function(x) {
     ggplot2::labs(x = "LISA categories", y = NULL) + ggplot2::theme_minimal(base_size = 9) +
     ggplot2::theme(axis.text.y = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank())
   if (!requireNamespace("patchwork", quietly = TRUE)) stop("Package 'patchwork' is required for GeneCard reproduction.", call. = FALSE)
-  title <- sprintf("%s\n%s | %d supporting genes shown", one(d$category_display_name, one(d$category_id)), one(d$macrogroup_name), nrow(d))
+  title <- sprintf("%s\n%s | %d leading-edge or ORA genes shown", one(d$category_display_name, one(d$category_id)), one(d$macrogroup_name), nrow(d))
   p <- (p1 | p2 | p3 | p4) + patchwork::plot_annotation(title = title)
   save_plot(p, 8.9, max(8.2, 5.3 + 0.34 * nrow(d)))
 }

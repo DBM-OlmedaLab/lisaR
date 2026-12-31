@@ -4,7 +4,9 @@
 # License version 3 (GPL-3). See the DESCRIPTION file and
 # <https://www.gnu.org/licenses/gpl-3.0.html>.
 
-read_lisa_tsv <- function(path, required = TRUE) {
+# `text_columns` names further identifier columns, such as the symbol column a
+# study declares, that must keep their exact text.
+read_lisa_tsv <- function(path, required = TRUE, text_columns = character()) {
   if (!file.exists(path)) {
     if (isTRUE(required)) {
       stop("Required TSV file does not exist: ", path, call. = FALSE)
@@ -18,7 +20,7 @@ read_lisa_tsv <- function(path, required = TRUE) {
   if (length(first_lines) == 0 || !any(nzchar(trimws(first_lines)))) {
     return(data.frame())
   }
-  utils::read.delim(
+  out <- utils::read.delim(
     path,
     sep = "\t",
     header = TRUE,
@@ -26,11 +28,15 @@ read_lisa_tsv <- function(path, required = TRUE) {
     comment.char = "",
     check.names = FALSE,
     stringsAsFactors = FALSE,
-    colClasses = lisa_category_tsv_classes(first_lines[[1L]])
+    colClasses = lisa_tsv_classes(first_lines[[1L]], text_columns)
   )
+  lisa_restore_literal_ids(out)
 }
 
-write_lisa_tsv <- function(x, path) {
+# `exact_columns` names further numeric columns that enter a threshold or a
+# ranking. Their text is read back as the same number.
+write_lisa_tsv <- function(x, path, exact_columns = character()) {
+  x <- lisa_exact_decision_columns(x, exact_columns)
   lisa_guarded_write(path, function(target) utils::write.table(lisa_tsv_safe_fields(x), file = target, sep = "\t", quote = FALSE,
     row.names = FALSE, col.names = TRUE, na = ""))
   invisible(path)
@@ -99,6 +105,113 @@ lisa_empty_df <- function(columns) {
     as.data.frame(rep(list(character()), length(columns)), stringsAsFactors = FALSE),
     columns
   )
+}
+
+# Identifiers are text, never numbers: "001", "1" and "1e3" are three different
+# names. Statistics and all other columns keep the usual type detection.
+lisa_run_id_columns <- function() {
+  c("analysis_id", "analysis_a", "analysis_b", "analysis_A", "analysis_B",
+    "contrast_id", "contrast_a", "contrast_b")
+}
+
+# Labels that lisaR always states: both sides of a contrast, and the encoded
+# figure titles, where a missing title is written as "%00".
+lisa_stated_label_columns <- function() {
+  c("contrast_a_label", "contrast_b_label", "label_A", "label_B",
+    "figure_title_encoded", "figure_subtitle_encoded")
+}
+
+lisa_text_id_columns <- function() {
+  c(lisa_run_id_columns(), "output_id", "comparison", "label", "label_a", "label_b",
+    lisa_stated_label_columns(), "contrast_label", "symbol", "human_symbol", "gene_symbol", "gene_name", "SYMBOL",
+    "external_gene_name", "gene", "gene_id", "feature_id", "source_id", "mapped_id",
+    "gene_set_id", "gs_name", "pathway", "source_pathway", "category_id", "macrogroup_id",
+    "original_id", "output_gene_id")
+}
+
+lisa_tsv_classes <- function(header, text_columns = character()) {
+  columns <- strsplit(header, "\t", fixed = TRUE)[[1L]]
+  classes <- lisa_category_tsv_classes(header)
+  classes[columns %in% c(lisa_text_id_columns(), text_columns)] <- "character"
+  classes
+}
+
+# The same rule for the installed report scripts, which read with read.delim().
+lisa_tsv_id_classes <- function(path) {
+  header <- readLines(path, n = 1L, warn = FALSE)
+  if (!length(header) || !nzchar(header)) return(NA)
+  columns <- strsplit(header, "\t", fixed = TRUE)[[1L]]
+  ifelse(columns %in% lisa_text_id_columns(), "character", NA_character_)
+}
+
+lisa_read_de_csv <- function(path, text_columns = character()) {
+  columns <- names(utils::read.csv(path, nrows = 1L, check.names = FALSE, colClasses = "character"))
+  utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE,
+    colClasses = ifelse(columns %in% c(lisa_text_id_columns(), text_columns), "character", NA_character_))
+}
+
+# lisaR writes a missing value as an empty field, so "NA" in a run identifier
+# is that identifier. Gene symbols keep the usual meaning of NA: missing.
+# Readers that keep the text of every column use this function alone.
+lisa_restore_run_ids <- function(x) {
+  literal <- function(value, rows = TRUE) {
+    missing <- is.na(value) & rows
+    if (is.character(value) && any(missing)) value[missing] <- "NA"
+    value
+  }
+  for (column in intersect(lisa_run_id_columns(), names(x))) x[[column]] <- literal(x[[column]])
+  # The output of a contrast takes the contrast identifier by default. In other
+  # tables output_id names a gene, so a missing value there stays missing.
+  if (all(c("contrast_id", "output_id") %in% names(x)))
+    x$output_id <- literal(x$output_id, !is.na(x$contrast_id) & nzchar(x$contrast_id))
+  # A label that was not declared is the identifier itself. Where a label can
+  # be missing, the identifier of the row decides.
+  for (column in intersect(lisa_stated_label_columns(), names(x))) x[[column]] <- literal(x[[column]])
+  source <- c(label = "analysis_id", label = "contrast_id", contrast_label = "contrast_id",
+    label_a = "analysis_a", label_b = "analysis_b")
+  for (i in which(names(source) %in% names(x) & source %in% names(x)))
+    x[[names(source)[[i]]]] <- literal(x[[names(source)[[i]]]], x[[source[[i]]]] %in% "NA")
+  # Evidence metadata and the selection of a report store them by row.
+  if (all(c("key", "value") %in% names(x)))
+    x$value <- literal(x$value, x$key %in% c(lisa_run_id_columns(), "analyses", "contrasts"))
+  x
+}
+
+lisa_restore_literal_ids <- function(x) {
+  x <- lisa_restore_run_ids(x)
+  # A column without any value is missing, as it was with type detection. An
+  # empty run identifier stays "": as NA, write.table() would save it as the
+  # text "NA", which is a valid identifier.
+  for (column in intersect(setdiff(lisa_text_id_columns(), lisa_run_id_columns()), names(x))) {
+    value <- x[[column]]
+    if (is.character(value) && length(value) && all(is.na(value) | !nzchar(value)))
+      x[[column]] <- rep(NA, length(value))
+  }
+  x
+}
+
+lisa_decision_columns <- function() {
+  c("padj", "FDR", "adj.P.Val", "qvalue", "p.adjust", "pvalue", "PValue", "P.Value", "p_val",
+    "pval", "min_padj", "source_padj", "min_source_padj", "gsea_padj_cutoff", "ora_padj_cutoff",
+    "rank_value", "log2FoldChange", "log2FC", "logFC")
+}
+
+# write.table() keeps 15 significant digits, which can move a value across an
+# inclusive cutoff or merge two adjacent ranks. Only the values that 15 digits
+# do not reproduce are written with more; other columns are untouched.
+lisa_exact_decision_columns <- function(x, exact_columns = character()) {
+  if (!is.data.frame(x) || !nrow(x)) return(x)
+  for (column in intersect(c(lisa_decision_columns(), exact_columns), names(x))) {
+    value <- x[[column]]
+    if (!is.double(value) || !is.null(attr(value, "class"))) next
+    text <- sprintf("%.15g", value)
+    inexact <- which(is.finite(value) & suppressWarnings(as.numeric(text)) != value)
+    if (!length(inexact)) next
+    text[inexact] <- sprintf("%.17g", value[inexact])
+    text[is.na(value) & !is.nan(value)] <- NA_character_
+    x[[column]] <- text
+  }
+  x
 }
 
 # Pin the saved inference/support schema before read.table's type inference:

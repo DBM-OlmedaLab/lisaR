@@ -39,8 +39,9 @@
   let currentTableRows = [], currentTableColumns = [], currentCandidateCount = 0, currentGeneCount = 0;
   const contacts = window.lisaContactCards;
   const parents = new Map();
-  let contactPanel, connections, firstModuleMatch, supercategory = '';
-  const contactDirection = () => $('direction').value;
+  let contactPanel, connections, firstModuleMatch, supercategory = '', shownUrl = '';
+  // The panel is outside the document until a card is displayed.
+  const contactDirection = () => contactPanel.querySelector('#direction').value;
   if (contacts) {
     for (const c of D.categories) {
       if (!c.macrogroup_id) continue;
@@ -87,6 +88,7 @@
     return target;
   }
   function renderSupercategory() {
+    $('scope-error').hidden = true;
     const group = parents.get(supercategory);
     const info = $('category-info');
     const children = el('ul', null, 'contact-child-categories');
@@ -157,12 +159,16 @@
   }
   function updateLocation() {
     const params = new URLSearchParams(location.search);
+    // A valid choice after a link to another scope must not keep that scope.
+    for (const key of ['analysis_id', 'collection', 'tier'])
+      if (params.has(key)) params.set(key, String(D.metadata[key]));
     if (supercategory) params.delete('category'); else params.set('category', category);
     if (selectedGene) params.set('gene', selectedGene); else params.delete('gene');
     if (contacts) params.set('direction', contactDirection());
     const hash = supercategory ? '#supercategory=' + encodeURIComponent(supercategory) :
       '#category-' + encodeURIComponent(category);
     try { history.replaceState(null, '', '?' + params + hash); } catch (_) { /* File viewers may disable history; interaction still works. */ }
+    shownUrl = location.href;
     updateGeneLink(); syncShell();
   }
   const maxSets = D.metadata.max_sets, maxGenes = D.metadata.max_genes, rowsPerPage = 50;
@@ -305,8 +311,48 @@
   if (D.recipes) $('downloads').append(link('R script', 'reproduce_category_evidence.R'));
   function selectSet(id) { selectedSet = selectedSet === id ? '' : id; selectedGene = ''; updateLocation(); renderMatrix(); renderTable(); }
   function selectGene(id) { selectedGene = selectedGene === id ? '' : id; selectedSet = ''; updateLocation(); renderMatrix(); renderTable(); }
+  // Exports and view controls need a displayed category. Buttons for formats
+  // the report does not offer stay hidden and disabled.
+  function setControls(enabled) {
+    for (const id of ['search', 'include-all', 'clear-selection', 'set-sort', 'gene-sort', 'reset-view',
+      'set-prev', 'set-next', 'gene-prev', 'gene-next', 'table-kind', 'table-prev', 'table-next',
+      'table-download', 'view-svg', 'view-source', 'view-state'])
+      $(id).disabled = !enabled || (id.startsWith('view-') && $(id).hidden);
+  }
+  // An invalid link shows its reason and no evidence: nothing from the
+  // previous category may stay on the page or be downloadable.
+  function clearCategory(reason) {
+    category = supercategory = selectedSet = selectedGene = '';
+    setPage = genePage = tablePage = currentCandidateCount = currentGeneCount = 0;
+    visibleSets = []; visibleGenes = []; currentTableRows = []; currentTableColumns = [];
+    $('category').selectedIndex = -1;
+    for (const id of ['category-info', 'counts', 'matrix', 'figure-downloads', 'member-chart',
+      'member-chart-downloads', 'category-product-cards', 'detail-table']) $(id).replaceChildren();
+    for (const id of ['active-order', 'matrix-state', 'selection', 'set-page', 'gene-page',
+      'table-count', 'table-note', 'table-page']) $(id).textContent = '';
+    $('category-products').hidden = true;
+    updateProductsAnchor(0);
+    setControls(false);
+    setContactView();
+    updateGeneLink();
+    syncShell();
+    $('scope-error').className = 'scope-warning';
+    $('scope-error').textContent = reason;
+    $('scope-error').hidden = false;
+  }
+  // "Skip to content" and other in-page targets are not a category, unless a
+  // category has that exact identifier.
+  function pageFragment() {
+    let id;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (_) { return false; }
+    return Boolean(id) && !id.startsWith('supercategory=') &&
+      !D.categories.some(c => c.category_id === id.replace(/^category-/, '')) &&
+      Boolean(document.getElementById(id));
+  }
   function renderCategory() {
     const c = D.categories.find(x => x.category_id === category); if (!c) return;
+    $('scope-error').hidden = true;
+    setControls(true);
     $('category').value = category;
     syncShell();
     const info = $('category-info'); info.replaceChildren(el('h2', c.category_display_name));
@@ -525,16 +571,16 @@
   $('gene-prev').onclick = () => { genePage--; renderMatrix(); }; $('gene-next').onclick = () => { genePage++; renderMatrix(); };
   $('table-kind').onchange = () => { tablePage = 0; renderTable(); }; $('table-prev').onclick = () => { tablePage--; renderTable(); }; $('table-next').onclick = () => { tablePage++; renderTable(); };
   function loadHash() {
+    shownUrl = location.href;
     const params = new URLSearchParams(location.search);
     for (const key of ['analysis_id', 'collection', 'tier']) if (params.has(key) && params.get(key) !== String(D.metadata[key])) {
-      $('scope-error').hidden = false; $('scope-error').className = 'scope-warning'; $('scope-error').textContent = `Evidence scope mismatch: requested ${key} does not match this page. No category is displayed under the wrong scope.`;
-      $('matrix').replaceChildren(); return;
+      clearCategory(`Evidence scope mismatch: requested ${key} does not match this page. No category is displayed under the wrong scope.`);
+      return;
     }
     if (contacts && location.hash.startsWith('#supercategory=')) {
       const requested = new URLSearchParams(location.hash.slice(1)).get('supercategory');
       if (!parents.has(requested)) {
-        $('scope-error').hidden = false;
-        $('scope-error').textContent = 'The exact requested supercategory does not occur in this analysis, collection and tier.';
+        clearCategory('The exact requested supercategory does not occur in this analysis, collection and tier.');
         return;
       }
       supercategory = requested;
@@ -549,10 +595,13 @@
     }
     supercategory = '';
     setContactView();
-    let requested = params.get('category') || '';
-    if (!requested) try { requested = decodeURIComponent(location.hash.replace(/^#category-/, '')); } catch (_) {}
+    // The fragment is the newer request when it disagrees with the query.
+    let named = '';
+    if (!pageFragment())
+      try { named = decodeURIComponent(location.hash.replace(/^#category-/, '')); } catch (_) { named = location.hash; }
+    const requested = (location.hash.startsWith('#category-') && named) || params.get('category') || named;
     if (requested && !D.categories.some(c => c.category_id === requested)) {
-      $('scope-error').hidden = false; $('scope-error').className = 'scope-warning'; $('scope-error').textContent = 'The exact requested category does not occur in this analysis, collection and tier. No fallback category was substituted.'; return;
+      clearCategory('The exact requested category does not occur in this analysis, collection and tier. No fallback category was substituted.'); return;
     }
     $('scope-error').hidden = true; category = requested || D.categories[0]?.category_id || ''; selectedSet = ''; selectedGene = params.get('gene') || ''; setPage = genePage = tablePage = 0;
     if (selectedGene) {
@@ -566,7 +615,21 @@
     renderCategory();
     revealLinkedGene(params);
   }
-  window.addEventListener('hashchange', () => { const params = new URLSearchParams(location.search); params.delete('category'); try { history.replaceState(null, '', '?' + params + location.hash); } catch (_) {} loadHash(); });
+  // Back and forward may change query and fragment together, and then only
+  // popstate reports it. A fragment link fires both events and is read once.
+  function followLocation() {
+    if (location.href === shownUrl) return;
+    const params = new URLSearchParams(location.search), asked = params.get('category');
+    if (pageFragment()) {
+      if (!asked || asked === category) return;
+    } else if (asked && location.hash && location.hash !== '#category-' + encodeURIComponent(asked)) {
+      params.delete('category');
+      try { history.replaceState(null, '', '?' + params + location.hash); } catch (_) { /* The fragment still has priority. */ }
+    }
+    loadHash();
+  }
+  window.addEventListener('hashchange', followLocation);
+  window.addEventListener('popstate', followLocation);
   bindProductsJump();
   if (!D.categories.length) { $('category-info').append(el('h3', 'No classified category assignments are available.')); $('matrix-state').textContent = 'No category graphics were generated. Complete source states remain in the downloadable tables.'; }
   else loadHash();

@@ -168,6 +168,9 @@ run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
     report = report, gene_contacts = gene_contacts,
     contrast_direction = contrast_direction
   ))
+  text_metrics <- lisa_png_text_metrics()
+  on.exit(text_metrics$restore(), add = TRUE)
+  text_metrics$isolate()
   if (is.null(config)) {
     if (!length(supplied)) {
       stop("LISA-RUN-ARGS-001 supply either `config`, a YAML/JSON study ",
@@ -219,6 +222,59 @@ run_lisa <- function(config = NULL, ..., de = NULL, output_dir = NULL,
   validation <- validate_lisa_config(config_path, check_files = TRUE)
   lisa_assert_execution_ready(validation)
   run_lisa_pipeline_from_config(config_path)
+}
+
+# ggplot2 can remember text heights for the whole session by device and font,
+# without the resolution. A figure drawn earlier at another resolution then
+# moves the layout of the next PNG. The public run functions therefore measure
+# PNG text from a clean start and give the session its own measures back.
+# ggplot2 has no public function for this. If its store is missing or has
+# another form, nothing is touched and figures are drawn as usual.
+lisa_png_text_cache <- function(namespace = NULL) {
+  if (is.null(namespace)) {
+    if (!isNamespaceLoaded("ggplot2")) return(NULL)
+    namespace <- asNamespace("ggplot2")
+  }
+  # Names that png() and ragg give to their devices; macOS uses the last one.
+  devices <- "^(png|PNG|agg_png|quartz_off_screen):"
+  tryCatch({
+    name <- "descent_cache"
+    if (!exists(name, envir = namespace, inherits = FALSE) ||
+        bindingIsActive(name, namespace)) return(NULL)
+    cache <- get(name, envir = namespace, inherits = FALSE)
+    if (!is.environment(cache) || environmentIsLocked(cache)) return(NULL)
+    keys <- grep(devices, ls(cache, all.names = TRUE), value = TRUE)
+    regular <- vapply(keys, function(key) {
+      !bindingIsActive(key, cache) && !bindingIsLocked(key, cache) &&
+        grid::is.unit(get(key, envir = cache, inherits = FALSE))
+    }, logical(1))
+    if (!all(regular)) return(NULL)
+    list(cache = cache, keys = keys)
+  }, error = function(e) NULL)
+}
+
+# `restore` is registered with on.exit() before `isolate` removes anything.
+lisa_png_text_metrics <- function() {
+  before <- lisa_png_text_cache()
+  # Not loaded yet: the session has no measures, so none may be left behind.
+  usable <- !is.null(before) || !isNamespaceLoaded("ggplot2")
+  saved <- if (is.null(before)) list() else {
+    mget(before$keys, envir = before$cache, inherits = FALSE)
+  }
+  list(
+    isolate = function() {
+      if (!is.null(before)) rm(list = before$keys, envir = before$cache)
+      invisible(NULL)
+    },
+    restore = function() {
+      now <- if (usable) lisa_png_text_cache()
+      if (!is.null(now)) {
+        list2env(saved, envir = now$cache)
+        rm(list = setdiff(now$keys, names(saved)), envir = now$cache)
+      }
+      invisible(NULL)
+    }
+  )
 }
 
 lisa_assert_execution_ready <- function(validation) {
@@ -426,7 +482,13 @@ validate_lisa_config <- function(config, check_files = TRUE, strict = TRUE) {
 #'   or label field.
 #' @param species Species represented by the input identifiers.
 #' @param symbol_col,rank_col,logfc_col,pvalue_col,padj_col Explicit input
-#'   column names. `rank_col` is optional when an effect size is available.
+#'   column names. `rank_col` must be a signed statistic for one comparison.
+#'   Without it, lisaR uses a standard test statistic, the `rank_value` column
+#'   of [prepare_lisa_de_input()] or, if there is neither, the effect size.
+#'   Unsigned statistics are refused, and a table with several different
+#'   rankings asks for this argument. `<comparison>_rank_contract.tsv`, in the
+#'   `qc` folder, records the choice. Without `symbol_col`, DESeq2 and edgeR
+#'   results use their row names.
 #' @param universes Gene-set collections to analyse. The five options are
 #'   `"GOBP-C2"`, `"GOMF"`, `"GOCC"`, `"PATHWAYS"` and `"HALLMARKS"`.
 #' @param lisa_dictionary Dictionary tier: `"core"` resolves the registered
@@ -533,6 +595,9 @@ run_lisa_de <- function(input, output_dir, comparison_name = NULL,
       )
     )
   }
+  text_metrics <- lisa_png_text_metrics()
+  on.exit(text_metrics$restore(), add = TRUE)
+  text_metrics$isolate()
   run_LISA_DE(
     input = input, output_dir = output_dir,
     comparison_name = comparison_name, species = species,
@@ -599,6 +664,9 @@ run_lisa_contrast <- function(contrast_a, contrast_b, output_dir,
                               contrast_a_label = "Contrast A",
                               contrast_b_label = "Contrast B",
                               universes = lisa_default_collections(), ...) {
+  text_metrics <- lisa_png_text_metrics()
+  on.exit(text_metrics$restore(), add = TRUE)
+  text_metrics$isolate()
   run_LISA_contrast(
     contrast_a = contrast_a, contrast_b = contrast_b,
     output_dir = output_dir, comparison_name = comparison_name,

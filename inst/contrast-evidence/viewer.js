@@ -240,10 +240,12 @@
   function geneExplorerHref(side) {
     const p = new URLSearchParams({gene:selectedGene, analysis_id:M['analysis_'+side], collection:M.collection,
       tier:M.tier, return_contrast_id:M.contrast_id, return_category_id:active});
-    // Only report-generated paths establish a portable return route. The
-    // directory is the actual contrast/output scope, not merely contrast_id.
+    // The report records its own contrast/output scope, which is not merely
+    // contrast_id. The folder name is only a fallback for older pages: a
+    // portable copy may have moved this page.
     let parts = [];
     try { parts = location.pathname.split('/').slice(-5).map(decodeURIComponent); } catch (_) { /* no local return route */ }
+    if (M.contrast_scope) parts = ['report_pages', 'contrast_evidence', String(M.contrast_scope), String(M.collection), 'index.html'];
     if (parts.length === 5 && parts[0] === 'report_pages' && parts[1] === 'contrast_evidence' &&
         parts[3] === String(M.collection) && parts[4] === 'index.html' && parts[2] &&
         !['.', '..'].includes(parts[2]) && !/[\/\\\u0000-\u001f\u007f]/.test(parts[2])) {
@@ -288,8 +290,16 @@
     if(imageFormat){const img=document.createElement('img');img.src=`figures/${ix.stem}.${imageFormat}`;img.alt=`Default paired matrix for ${categories.get(active).category_display_name}`;img.loading='lazy';figure.appendChild(img);}
   }
   function redraw(){if(!active)return;current=makeView();el('view-counts').textContent=`Showing ${current.sets.length} of ${current.n_matching_sets} matching sets and ${current.genes.length} of ${current.n_available_genes} available leading-edge genes. All data remain in the complete tables.`;matrix();overlapTables();geneDetails();setChart();}
+  // Exports and view controls need a displayed category. Buttons for formats
+  // the report does not offer stay hidden and disabled.
+  function setControls(enabled){
+    ['gene-search','clear-selection','selection','set-order','gene-order','reset','overlap-set','export-matrix','export-set-chart','export-source','export-settings']
+      .forEach(id=>{const control=el(id);control.disabled=!enabled||(id.startsWith('export-')&&control.hidden);});
+  }
+  // In-page targets such as "Skip to content" are not a contrast selection.
+  function pageFragment(){const id=location.hash.slice(1);return id!==''&&!id.includes('=');}
   function openCategory(id, writeLocation=true){
-    if(!categories.has(id))return;active=id;selectedGene=selectedGene||'';el('category').value=id;
+    if(!categories.has(id))return;active=id;el('scope-error').hidden=true;setControls(true);selectedGene=selectedGene||'';el('category').value=id;
     const c=categories.get(id), info=el('category-info');info.replaceChildren();const title=document.createElement('h2');title.id='category-title';title.textContent=c.category_display_name;info.appendChild(title);
     if(c.category_description){const p=document.createElement('p');p.textContent=c.category_description;info.appendChild(p);}
     const group=c.macrogroup_name||c.macrogroup_id||'Macrogroup not recorded', summary=document.createElement('p');summary.className='note';summary.textContent=`${group}. A minus B: ${fmt(c.delta_mean_NES)} (${stateText(c.delta_state)}).`;info.appendChild(summary);
@@ -301,6 +311,7 @@
   function clearSelection(){selectedGene='';el('gene-search').value='';contacts?.gene('');redraw();updateLocation();}
   function clearDisplayedCategory(){
     contacts?.clear();
+    setControls(false);
     active=null;current=null;selectedGene='';el('category').value='';el('gene-search').value='';
     ['category-info','counts','support','category-product-cards','matrix','conservation','overlaps','gene-table','gene-links','set-chart','set-table','static-downloads','static-figure'].forEach(id=>el(id).replaceChildren());
     el('category-products').hidden=true;el('overlap-set').replaceChildren();el('view-counts').textContent='';el('composition').textContent='';el('gene-notice').textContent='';
@@ -314,6 +325,7 @@
       const title = contacts.supercategory(supercategory, get('gene') || '');
       if (title) {
         active = null;
+        setControls(false);
         el('scope-error').hidden = true;
         window.lisaReportShell?.updateContext({selection:title, exact_ids:{supercategory_id:supercategory,
           contrast_id:M.contrast_id, collection:M.collection, tier:M.tier}});
@@ -341,5 +353,5 @@
   el('export-source').addEventListener('click',()=>download('contrast_evidence_current_source.tsv',source(),'text/tab-separated-values;charset=utf-8'));
   el('export-settings').addEventListener('click',()=>download('contrast_evidence_current_settings.json',JSON.stringify(settings(),null,2),'application/json'));
   bindProductsJump();
-  document.addEventListener('lisa:shell-ready',syncShell);addEventListener('hashchange',fromHash);fromHash();
+  document.addEventListener('lisa:shell-ready',syncShell);addEventListener('hashchange',()=>{if(!pageFragment())fromHash();});fromHash();
 })();

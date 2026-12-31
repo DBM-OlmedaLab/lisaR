@@ -60,7 +60,7 @@ library(lisaR)
 packageVersion("lisaR")
 ```
 
-R prints the version number, for example `[1] ‘1.1.1’`. It should match the
+R prints the version number, for example `[1] ‘1.1.2’`. It should match the
 latest release on the
 [lisaR releases page](https://github.com/DBM-OlmedaLab/lisaR/releases).
 

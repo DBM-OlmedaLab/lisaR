@@ -902,6 +902,9 @@ run_lisa_pipeline <- function(
       workers = workers
     )
     write_lisa_tsv(single_status, file.path(output_dir, "single_de_status.tsv"))
+    # Report the first cause. A failed collection would otherwise surface later
+    # as an incomplete inference family, without its analysis or its reason.
+    lisa_assert_no_failed_stages(single_status)
 
     contrast_status <- run_lisa_pipeline_contrasts(
       de_index = de_index_valid,
@@ -919,6 +922,7 @@ run_lisa_pipeline <- function(
       workers = workers
     )
     write_lisa_tsv(contrast_status, file.path(output_dir, "contrast_status.tsv"))
+    lisa_assert_no_failed_stages(contrast_status)
 
     post_lisa_status <- run_lisa_pipeline_post_lisa(
       de_index = de_index_valid,
@@ -1098,12 +1102,12 @@ run_lisa_pipeline_single_de <- function(de_index, registry, base_dir, output_dir
         positive_direction = if ("positive_direction" %in% names(de_row)) de_row$positive_direction[[1]] else "",
         species = de_row$species[[1]],
         msigdb_mode = lisa_species_contract(de_row$species[[1]], if ("msigdb_mode" %in% names(de_row)) de_row$msigdb_mode[[1]] else NULL)$msigdb_mode,
-        symbol_col = if ("symbol_col" %in% names(de_row)) de_row$symbol_col[[1]] else NULL,
-        rank_col = if ("rank_col" %in% names(de_row)) de_row$rank_col[[1]] else NULL,
-        logfc_col = if ("logfc_col" %in% names(de_row)) de_row$logfc_col[[1]] else NULL,
-        padj_col = if ("padj_col" %in% names(de_row)) de_row$padj_col[[1]] else NULL,
-        pvalue_col = if ("pvalue_col" %in% names(de_row)) de_row$pvalue_col[[1]] else NULL,
-        gene_id_col = if ("gene_id_col" %in% names(de_row)) de_row$gene_id_col[[1]] else NULL,
+        symbol_col = lisa_index_column(de_row, "symbol_col"),
+        rank_col = lisa_index_column(de_row, "rank_col"),
+        logfc_col = lisa_index_column(de_row, "logfc_col"),
+        padj_col = lisa_index_column(de_row, "padj_col"),
+        pvalue_col = lisa_index_column(de_row, "pvalue_col"),
+        gene_id_col = lisa_index_column(de_row, "gene_id_col"),
         lisa_dictionary = lisa_dictionary,
         lisa_dictionary_path = dictionary_path,
         term2gene_path = term2gene,
@@ -1788,7 +1792,26 @@ lisa_contrast_species <- function(contrast_def, species_contracts) {
   unique(species)
 }
 
-lisa_build_single_gene_level_tables <- function(analysis_id, collection, outputs_root, file_label_prefix) {
+# The gene-level tables must use the cutoff of the run that produced the sets,
+# read from its saved ranking record or category summary. Extensions work on
+# staged copies, so they name the outputs of their source run. There is no
+# default for a missing or contradictory cutoff.
+lisa_saved_gsea_cutoff <- function(collection_dir, analysis_id) {
+  paths <- c(file.path(collection_dir, "qc", paste0(analysis_id, "_ranking_qc.tsv")),
+    list.files(file.path(collection_dir, "lisa_tables"), pattern = "_GSEA_category_summary[.]tsv$",
+      full.names = TRUE))
+  paths <- paths[file.exists(paths) & startsWith(basename(paths), paste0(analysis_id, "_"))]
+  value <- unlist(lapply(paths, function(path) read_lisa_tsv(path)$gsea_padj_cutoff))
+  value <- unique(suppressWarnings(as.numeric(value)))
+  if (length(value) != 1L || !is.finite(value) || value < 0 || value > 1) {
+    stop("LISA-GENE-LEVEL-001 the run does not record one GSEA adjusted-P cutoff under ",
+      collection_dir, "; enrichment support cannot be decided.", call. = FALSE)
+  }
+  value
+}
+
+lisa_build_single_gene_level_tables <- function(analysis_id, collection, outputs_root, file_label_prefix,
+                                                source_outputs = outputs_root) {
   collection_dir <- file.path(outputs_root, "single_de", analysis_id, paste0("collection_", collection))
   gene_dir <- file.path(outputs_root, "gene_level", "single_de", analysis_id, paste0("collection_", collection))
   de_path <- file.path(collection_dir, "inputs", paste0(analysis_id, "_standardized_DE.tsv"))
@@ -1812,7 +1835,9 @@ lisa_build_single_gene_level_tables <- function(analysis_id, collection, outputs
       logfc_col = "log2FoldChange",
       padj_col = "padj",
       analysis_id = analysis_id,
-      collection = collection
+      collection = collection,
+      gsea_padj_cutoff = lisa_saved_gsea_cutoff(file.path(source_outputs, "single_de",
+        analysis_id, paste0("collection_", collection)), analysis_id)
     )
   }, error = function(e) {
     status <<- "failed"

@@ -97,11 +97,20 @@
     return valid ? {origin, error: ''} : {origin: null,
       error: 'The originating contrast scope is incomplete or does not match this report. Clear it to search this report.'};
   }
+  // The page carries the real location of every evidence page, so links work
+  // where a portable copy has moved the folders. Older data have no routes.
+  function reportRoute(kind, scope, collection) {
+    const routes = data.routes && data.routes[kind];
+    if (!routes) return `../${kind}/${encodeURIComponent(scope)}/${encodeURIComponent(collection)}/index.html`;
+    const route = routes.find(row => row.scope === scope && row.collection === collection);
+    return route ? route.href : '';
+  }
   function contrastReturnHref(origin, gene) {
     const query = new URLSearchParams({contrast_id: origin.contrast_id, analysis_a: origin.analysis_a,
       analysis_b: origin.analysis_b, collection: origin.collection, tier: origin.tier, category_id: origin.category_id});
     if (gene) query.set('gene', gene);
-    return `../contrast_evidence/${encodeURIComponent(origin.scope)}/${encodeURIComponent(origin.collection)}/index.html#${query}`;
+    const route = reportRoute('contrast_evidence', origin.scope, origin.collection);
+    return route ? `${route}#${query}` : '';
   }
   function queryForGeneView(query, view, origin) {
     const next = new URLSearchParams(query);
@@ -134,7 +143,8 @@
   function syncContrastReturn() {
     const container = el('contrast-return'), link = el('contrast-return-link');
     const origin = returnScope.origin;
-    container.hidden = !!scopeError || !origin || state.gene === null;
+    container.hidden = !!scopeError || !origin || state.gene === null ||
+      !reportRoute('contrast_evidence', origin.scope, origin.collection);
     if (container.hidden) { link.removeAttribute('href'); link.textContent = ''; return; }
     link.href = contrastReturnHref(origin, symbols[state.gene]);
     link.textContent = `Return to contrast category ${origin.category_id} (from ${origin.side.toUpperCase()}: ${origin['analysis_' + origin.side]})`;
@@ -161,9 +171,11 @@
       tr.append(create('td', row.evaluable ? (row.significant ? 'yes' : 'no') : 'unavailable'), create('td', row.leading_edge));
       const category = create('td');
       if (row.category_ids) row.category_ids.split(';').forEach(id => {
+        const route = reportRoute('evidence', row.analysis_id, row.collection);
+        if (!route) { category.append(create('span', id, 'category-link')); return; }
         const link = create('a', id, 'category-link');
         const query = new URLSearchParams({ category: id, gene: row.symbol, tier: data.metadata.tier, analysis_id: row.analysis_id, collection: row.collection });
-        link.href = `../evidence/${encodeURIComponent(row.analysis_id)}/${encodeURIComponent(row.collection)}/index.html?${query}`;
+        link.href = `${route}?${query}`;
         category.append(link);
       }); else category.textContent = 'unclassified (table only)';
       const viewer = contacts.get(JSON.stringify([row.analysis_id, row.collection]));

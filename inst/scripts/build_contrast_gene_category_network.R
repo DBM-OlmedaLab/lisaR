@@ -20,7 +20,8 @@ read_tsv <- function(path) {
   if (file.exists(path) && isTRUE(file.info(path)$size == 0)) return(data.frame())
   first_line <- readLines(path, n = 1, warn = FALSE)
   if (length(first_line) == 0 || trimws(first_line[[1]]) == "") return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {
@@ -195,6 +196,10 @@ plot_network <- function(edges, out_png, out_pdf, cfg) {
   edges$y <- node_y[edges$category_id]
   edges$yend <- node_y[edges$symbol]
   edges$class_label <- gsub("_", " ", edges$contrast_gene_class)
+  support_levels <- c("Significant on each side shown", "Not significant on every side", "Not recorded")
+  edges$set_support <- factor(if ("enrichment_support_complete" %in% names(edges)) {
+    ifelse(as.logical(edges$enrichment_support_complete) %in% TRUE, support_levels[[1]], support_levels[[2]])
+  } else rep(support_levels[[3]], nrow(edges)), levels = support_levels)
 
   gene_fc <- data.frame(
     symbol = gene_order,
@@ -231,7 +236,7 @@ plot_network <- function(edges, out_png, out_pdf, cfg) {
   p <- ggplot2::ggplot() +
     ggplot2::geom_segment(
       data = edges,
-      ggplot2::aes(x = x, xend = xend, y = y, yend = yend, color = contrast_gene_class),
+      ggplot2::aes(x = x, xend = xend, y = y, yend = yend, color = contrast_gene_class, linetype = set_support),
       linewidth = 0.35,
       alpha = 0.42
     ) +
@@ -265,6 +270,8 @@ plot_network <- function(edges, out_png, out_pdf, cfg) {
     ggplot2::annotate("text", x = 1.37, y = max(gene_nodes$y) + 0.68, label = "B", size = 2.45, fontface = "bold", color = "grey20") +
     ggplot2::annotate("text", x = 1.305, y = max(gene_nodes$y) + 0.98, label = "log2FC", size = 2.2, color = "grey35") +
     ggplot2::scale_color_manual(values = class_colors, labels = class_labels, drop = FALSE, name = "Gene class") +
+    ggplot2::scale_linetype_manual(values = stats::setNames(c("solid", "22", "13"), support_levels),
+      drop = TRUE, name = "Gene sets") +
     ggplot2::scale_fill_gradient2(
       low = "#2C7FB8",
       mid = "white",
@@ -286,6 +293,8 @@ plot_network <- function(edges, out_png, out_pdf, cfg) {
     ggplot2::theme(
       plot.background = ggplot2::element_rect(fill = "white", color = NA),
       legend.position = "bottom",
+      legend.box = "vertical",
+      legend.spacing.y = grid::unit(0, "pt"),
       plot.title = ggplot2::element_text(face = "bold", size = 11),
       plot.subtitle = ggplot2::element_text(size = 8.5, color = "grey35"),
       plot.margin = ggplot2::margin(10, 60, 10, 120)
@@ -395,7 +404,8 @@ main <- function() {
     "",
     sprintf("Contrast: %s_%s", row$contrast_id, row$output_id),
     sprintf("Universe: %s", cfg$universe),
-    "This is a deliberately small network view of the top contrast categories and selected supporting genes.",
+    "This is a deliberately small network view of the top contrast categories and selected genes.",
+    "Solid lines: a gene set with the gene reached the enrichment cutoff on every side where the gene is present. Dashed lines: it did not.",
     "The two-column heatmap next to each gene shows gene-level log2FC in A and B, using the same A/B mapping shown in the figure subtitle.",
     "It is meant for visual triage, not exhaustive gene discovery.",
     "",

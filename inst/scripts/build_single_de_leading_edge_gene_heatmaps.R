@@ -23,7 +23,8 @@ source(file.path(dirname(normalizePath(script_file)), "lisa_leading_edge_heatmap
 read_tsv <- function(path) {
   if (!file.exists(path)) stop(sprintf("Missing TSV: %s", path), call. = FALSE)
   if (file.info(path)$size == 0L) return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {

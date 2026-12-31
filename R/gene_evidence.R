@@ -8,9 +8,9 @@
 # separate from GSEA leading edges, and DE measurements are stored per analysis.
 lisa_gene_evidence_read <- function(x) {
   if (is.null(x)) return(data.frame(stringsAsFactors = FALSE))
-  if (is.character(x) && length(x) == 1L) return(utils::read.delim(x,
+  if (is.character(x) && length(x) == 1L) return(lisa_restore_run_ids(utils::read.delim(x,
     sep = "\t", quote = "", comment.char = "", check.names = FALSE,
-    colClasses = "character", na.strings = "NA", stringsAsFactors = FALSE))
+    colClasses = "character", na.strings = "NA", stringsAsFactors = FALSE)))
   as.data.frame(x, stringsAsFactors = FALSE)
 }
 
@@ -248,6 +248,32 @@ lisa_gene_evidence_payload <- function(evidence) {
     sets = columns(sets), leading_edges = unname(lapply(leading, I)), provenance = evidence$provenance)
 }
 
+# Literal page locations, one per analysis or contrast and collection. The
+# portable export rewrites these paths together with the folders it moves.
+lisa_gene_evidence_routes <- function(evidence, project = NULL) {
+  route <- function(kind, scope, collection) {
+    encode <- function(x) vapply(as.character(x), utils::URLencode, character(1L),
+      reserved = TRUE, USE.NAMES = FALSE)
+    data.frame(scope = as.character(scope), collection = as.character(collection),
+      href = if (length(scope)) paste("..", kind, encode(scope), encode(collection), "index.html", sep = "/") else character(),
+      stringsAsFactors = FALSE)
+  }
+  scopes <- evidence$scopes
+  routes <- list(evidence = route("evidence", scopes$analysis_id, scopes$collection))
+  index_path <- if (is.null(project)) "" else file.path(project, "config", "contrast_index.tsv")
+  if (!file.exists(index_path)) return(routes)
+  index <- read_lisa_tsv(index_path)
+  rows <- lapply(seq_len(nrow(index)), function(i) {
+    row <- index[i, , drop = FALSE]
+    side <- function(key) as.character(scopes$collection[scopes$analysis_id == as.character(row[[key]])])
+    shared <- if (all(c("analysis_a", "analysis_b") %in% names(row)))
+      intersect(side("analysis_a"), side("analysis_b")) else character()
+    route("contrast_evidence", rep(lisa_contrast_name(row), length(shared)), shared)
+  })
+  routes$contrast_evidence <- unique(do.call(rbind, c(list(route("contrast_evidence", character(), character())), rows)))
+  routes
+}
+
 render_lisa_gene_evidence <- function(evidence, output_dir) {
   if (!inherits(evidence, "lisa_gene_evidence")) stop("Expected lisa_gene_evidence.", call. = FALSE)
   lisa_guarded_dir_create(output_dir)
@@ -257,6 +283,7 @@ render_lisa_gene_evidence <- function(evidence, output_dir) {
   }
   payload <- lisa_gene_evidence_payload(evidence)
   project <- lisa_presentation_root(output_dir)
+  payload$routes <- lisa_gene_evidence_routes(evidence, project)
   if (!is.null(project)) {
     contacts <- lisa_gene_contacts_catalog(project)
     contacts <- contacts[contacts$tier == evidence$metadata$tier &

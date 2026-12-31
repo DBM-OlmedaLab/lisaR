@@ -31,11 +31,11 @@ the mean NES of individually significant gene sets; its size gives their
 number. Positive NES points towards responders. Open a category in the
 interactive report to see the individual sets and their leading-edge genes.
 
-## Version 1.1.1
+## Version 1.1.2
 
-This patch corrects the handling of numeric factors and invalid P values in
-`run_lisa_de()`, fixes relative paths to figure recipes and separates the
-report from its supporting files. See [NEWS](NEWS.md).
+This patch refuses rankings without a direction, such as likelihood-ratio and F
+statistics, separates significant from descriptive gene support in `full`
+reports, and repairs links in portable copies. See [NEWS](NEWS.md).
 
 ## Install lisaR
 
@@ -44,7 +44,7 @@ You need **R 4.1 or later**. Run this in R or RStudio:
 ```r
 install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgsea", update = FALSE, ask = FALSE)
-remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.1", upgrade = "never",
+remotes::install_github("DBM-OlmedaLab/lisaR", ref = "v1.1.2", upgrade = "never",
                         build_vignettes = FALSE)
 ```
 
@@ -137,7 +137,7 @@ sensitive labels and data before sharing it; export does not anonymise it.
 
 ## Continue with your own data
 
-[Analysis workflow for R and RStudio](https://github.com/DBM-OlmedaLab/lisaR/blob/v1.1.1/skills/lisa-r-analysis/SKILL.md)
+[Analysis workflow for R and RStudio](https://github.com/DBM-OlmedaLab/lisaR/blob/v1.1.2/skills/lisa-r-analysis/SKILL.md)
 
 1. [Get started](https://olmedalab.org/lisaR/reader/get-started.html?lang=en)
 2. [Riaz](https://olmedalab.org/lisaR/reader/riaz-example.html?lang=en)

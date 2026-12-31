@@ -22,7 +22,8 @@ read_tsv <- function(path) {
   if (file.exists(path) && isTRUE(file.info(path)$size == 0)) return(data.frame())
   first_line <- readLines(path, n = 1, warn = FALSE)
   if (length(first_line) == 0 || trimws(first_line[[1]]) == "") return(data.frame())
-  utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE)
+  lisaR:::lisa_restore_run_ids(utils::read.delim(path, sep = "\t", header = TRUE, quote = "", comment.char = "", check.names = FALSE,
+    colClasses = lisaR:::lisa_tsv_id_classes(path)))
 }
 
 write_tsv <- function(df, path) {
@@ -173,6 +174,30 @@ gene_class_display <- function(class, label_a, label_b) {
   out
 }
 
+# Presence describes any gene set, significant or not. Support says on which
+# sides at least one of those gene sets reached the enrichment cutoff.
+support_class <- function(supported_a, supported_b) {
+  ifelse(supported_a & supported_b, "both",
+    ifelse(supported_a, "A_only", ifelse(supported_b, "B_only", "none")))
+}
+
+support_complete <- function(present_a, present_b, supported_a, supported_b) {
+  (present_a | present_b) & (!present_a | supported_a) & (!present_b | supported_b)
+}
+
+support_note <- function(class, complete) {
+  ifelse(complete, "", unname(c(none = " [ns]", A_only = " [A]", B_only = " [B]", both = "")[class]))
+}
+
+require_support_columns <- function(df, side) {
+  if (nrow(df) > 0 && !"enrichment_supported" %in% names(df)) {
+    stop("LISA-GENE-LEVEL-002 the gene-level evidence of side ", side, " does not record which gene ",
+      "sets passed the enrichment cutoff. Rebuild the gene-level tables with this version of lisaR.",
+      call. = FALSE)
+  }
+  df
+}
+
 contrast_row <- function(project_dir, contrast_id) {
   idx <- read_tsv(file.path(project_dir, "config", "contrast_index.tsv"))
   row <- idx[idx$contrast_id == contrast_id | paste(idx$contrast_id, idx$output_id, sep = "_") == contrast_id, , drop = FALSE]
@@ -234,7 +259,7 @@ aggregate_evidence <- function(df, side_label) {
     "gene_id", "log2FC", "padj", "de_direction", "de_is_significant",
     "in_gsea_leading_edge", "in_ora_overlap", "source_geneset_count",
     "gene_contribution_score", "min_source_padj", "mean_source_NES",
-    "source_evidence", "source_pathways"
+    "source_evidence", "source_pathways", "enrichment_supported"
   ), "_", side_label)
   if (nrow(df) == 0) {
     return(setNames(data.frame(matrix(nrow = 0, ncol = length(c(common_cols, side_cols)))), c(common_cols, side_cols)))
@@ -268,6 +293,7 @@ aggregate_evidence <- function(df, side_label) {
       mean_source_NES = mean_or_na(x$mean_source_NES),
       source_evidence = collapse_unique(x$source_evidence),
       source_pathways = collapse_unique(x$source_pathways),
+      enrichment_supported = any(as.logical(x$enrichment_supported) %in% TRUE),
       stringsAsFactors = FALSE
     )
   })
@@ -301,6 +327,10 @@ build_paired_table <- function(a, b, contrast, row) {
       label_B = character(),
       present_A = logical(),
       present_B = logical(),
+      supported_A = logical(),
+      supported_B = logical(),
+      enrichment_support_class = character(),
+      enrichment_support_complete = logical(),
       contrast_gene_class = character(),
       contrast_gene_class_display = character(),
       interpretation_note = character(),
@@ -310,6 +340,11 @@ build_paired_table <- function(a, b, contrast, row) {
   }
   paired$present_A <- !is.na(paired$gene_contribution_score_A)
   paired$present_B <- !is.na(paired$gene_contribution_score_B)
+  paired$supported_A <- paired$present_A & paired$enrichment_supported_A %in% TRUE
+  paired$supported_B <- paired$present_B & paired$enrichment_supported_B %in% TRUE
+  paired$enrichment_support_class <- support_class(paired$supported_A, paired$supported_B)
+  paired$enrichment_support_complete <- support_complete(paired$present_A, paired$present_B,
+    paired$supported_A, paired$supported_B)
   paired$log2FC_A_num <- safe_num(paired$log2FC_A)
   paired$log2FC_B_num <- safe_num(paired$log2FC_B)
   paired$direction_A_gene <- sign_class(paired$log2FC_A_num)
@@ -352,7 +387,7 @@ build_paired_table <- function(a, b, contrast, row) {
   paired$label_A <- row$label_a
   paired$label_B <- row$label_b
   paired$contrast_gene_class_display <- gene_class_display(paired$contrast_gene_class, paired$label_A, paired$label_B)
-  paired$interpretation_note <- "Paired post-processing of single-DE gene-level evidence; gene class is a prioritization label, not causal evidence."
+  paired$interpretation_note <- "Gene class describes presence in any gene set, significant or not; enrichment_support_class says on which sides a gene set reached the enrichment cutoff. Neither is causal evidence."
   paired <- paired[order(
     paired$category_id,
     match(paired$contrast_gene_class, c("shared_opposite_direction", "shared_same_direction", "A_specific", "B_specific", "shared_mixed_or_missing_direction")),
@@ -400,6 +435,9 @@ build_category_summary <- function(paired) {
       n_A_specific = integer(),
       n_B_specific = integer(),
       n_shared_mixed_or_missing_direction = integer(),
+      n_supported_A = integer(),
+      n_supported_B = integer(),
+      n_supported_both = integer(),
       top_shared_opposite_genes = character(),
       top_shared_same_genes = character(),
       top_A_specific_genes = character(),
@@ -437,6 +475,9 @@ build_category_summary <- function(paired) {
       n_A_specific = sum(df$contrast_gene_class == "A_specific"),
       n_B_specific = sum(df$contrast_gene_class == "B_specific"),
       n_shared_mixed_or_missing_direction = sum(df$contrast_gene_class == "shared_mixed_or_missing_direction"),
+      n_supported_A = sum(df$supported_A),
+      n_supported_B = sum(df$supported_B),
+      n_supported_both = sum(df$supported_A & df$supported_B),
       top_shared_opposite_genes = top_symbols(df, "shared_opposite_direction"),
       top_shared_same_genes = top_symbols(df, "shared_same_direction"),
       top_A_specific_genes = top_symbols(df, "A_specific"),
@@ -463,6 +504,10 @@ build_category_summary <- function(paired) {
 
 make_interpretation_tag <- function(df) {
   dc <- first_nonempty(df$direction_class)
+  # These tags speak of gene support, so only rows whose gene sets reached the
+  # enrichment cutoff on every side they describe can count.
+  df <- df[df$enrichment_support_complete %in% TRUE, , drop = FALSE]
+  if (!nrow(df)) return("no_enrichment_supported_genes")
   n_opp <- sum(df$contrast_gene_class == "shared_opposite_direction")
   n_same <- sum(df$contrast_gene_class == "shared_same_direction")
   n_a <- sum(df$contrast_gene_class == "A_specific")
@@ -507,6 +552,12 @@ plot_category_card <- function(df, out_png, out_pdf, cfg) {
   class_df <- df
   class_df$x <- 2.54
   class_df$class_label <- gene_class_display(class_df$contrast_gene_class, class_df$label_A, class_df$label_B)
+  if (all(c("enrichment_support_class", "enrichment_support_complete") %in% names(class_df))) {
+    class_df$class_label <- paste0(class_df$class_label, support_note(
+      safe_chr(class_df$enrichment_support_class), as.logical(class_df$enrichment_support_complete) %in% TRUE))
+    if (any(grepl(" \\[(ns|A|B)\\]$", class_df$class_label))) subtitle <- paste0(subtitle,
+      "\n[ns] = no significant gene set; [A] or [B] = significant gene set only on that side")
+  }
   p <- ggplot2::ggplot(long, ggplot2::aes(x = analysis, y = symbol, fill = pmax(pmin(log2FC, cfg$lfc_cap), -cfg$lfc_cap))) +
     ggplot2::geom_tile(color = "white", linewidth = 0.35, width = 0.92, height = 0.92) +
     ggplot2::geom_text(ggplot2::aes(label = ifelse(is.na(log2FC), "", sprintf("%.2f", log2FC)), color = text_color), size = 2.5) +
@@ -628,6 +679,12 @@ write_readme <- function(paths, cfg, row, summary, card_index) {
     "- shared_same_direction: present in both analyses with the same log2FC sign.",
     sprintf("- A_specific / B_specific: present in only one side's gene-level evidence; A = %s, B = %s.", row$label_a, row$label_b),
     "- shared_mixed_or_missing_direction: present in both but direction is zero/missing.",
+    "Present means that the gene is in the leading edge or ORA overlap of any gene set, significant or not.",
+    "",
+    "Enrichment support (enrichment_support_class):",
+    "- both, A_only, B_only, none: sides where at least one of those gene sets reached the enrichment cutoff of its run.",
+    "- On the cards, [ns] marks a gene with no significant gene set; [A] or [B], a significant gene set only on that side.",
+    "- interpretation_tag uses only genes supported on every side where they are present.",
     "",
     "Files:",
     sprintf("- %s_paired_gene_evidence.tsv: all paired gene-category rows.", paths$prefix),
@@ -674,8 +731,8 @@ prepare_contrast_tables <- function(cfg, row, paths) {
   }
   require_files(paths[c("contrast_table", "evidence_a", "evidence_b")])
   contrast <- read_tsv(paths$contrast_table)
-  evidence_a <- aggregate_evidence(read_tsv(paths$evidence_a), "A")
-  evidence_b <- aggregate_evidence(read_tsv(paths$evidence_b), "B")
+  evidence_a <- aggregate_evidence(require_support_columns(read_tsv(paths$evidence_a), "A"), "A")
+  evidence_b <- aggregate_evidence(require_support_columns(read_tsv(paths$evidence_b), "B"), "B")
   paired <- build_paired_table(evidence_a, evidence_b, contrast, row)
   paired$universe <- rep(cfg$universe, nrow(paired))
   list(paired = paired, summary = build_category_summary(paired), reused = FALSE)

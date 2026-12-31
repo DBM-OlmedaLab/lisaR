@@ -111,7 +111,7 @@ prepare_lisa_de_input <- function(data, method = c("DESeq2", "edgeR", "limma"),
       stop("LISA-DE-INPUT-004 source column is absent: ", key, " = ", value, ".", call. = FALSE)
     }
   }
-  if (mapping$rank %in% c("F", "LR", "F.statistic", "Chisq", "chisq") ||
+  if (lisa_undirected_rank_kind(mapping$rank) != "none" ||
       mapping$rank %in% unlist(mapping[c("pvalue", "padj")], use.names = FALSE)) {
     stop("LISA-DE-INPUT-005 rank must name an explicitly signed statistic, not unsigned F/LR or significance.", call. = FALSE)
   }
@@ -236,4 +236,220 @@ lisa_de_input_mapping <- function(data, policy) {
   list(data = output, evidence = lisa_duplicate_audit(data, ".lisa_symbol", output,
     type = "mapping_file", parameters = paste0("input_class=de_table;mapping_file=",
       normalizePath(policy$mapping_file, mustWork = TRUE))))
+}
+
+# One ranking contract for every route into GSEA. The column is resolved once,
+# its orientation is checked against the effect when an effect is available,
+# and nothing here ever assigns or changes the sign of a statistic.
+
+# Undeclared optional columns arrive as NULL (R call), "" (YAML/JSON/TSV index)
+# or NA (a mixed index read back from disk). All three mean "not declared".
+lisa_declared_column <- function(value) {
+  if (is.null(value) || !length(value)) return(NULL)
+  value <- as.character(value[[1L]])
+  if (is.na(value) || !nzchar(trimws(value))) NULL else value
+}
+
+lisa_index_column <- function(row, key) {
+  if (key %in% names(row)) lisa_declared_column(row[[key]]) else NULL
+}
+
+lisa_signed_rank_candidates <- function() {
+  c("wald_stat", "stat", "Wald", "score", "t", "z")
+}
+
+# Names of statistics without a direction, in lower case and without
+# punctuation, so that "P.Value", "p_val" and "NOM p-val" need no own entry.
+lisa_unsigned_rank_names <- function() {
+  c("f", "fstat", "fstatistic", "fvalue", "lr", "lrstat", "lrstatistic", "lrt", "lrtstat",
+    "lrtstatistic", "chi2", "chisq", "chisquare", "chisquared")
+}
+
+lisa_significance_names <- function() {
+  c("p", "pval", "pvalue", "nompval", "nompvalue", "padj", "padjust", "padjusted", "pvaladj",
+    "pvalueadj", "adjp", "adjpval", "adjpvalue", "q", "qval", "qvalue", "fdr", "fdrqval",
+    "fdrqvalue", "fwer", "fwerpval", "fwerpvalue")
+}
+
+# One rule for the engine and for prepare_lisa_de_input(). Only the complete
+# name counts: "t", "z", "lfc", "rank" or "signed_sqrt_F" are not affected.
+lisa_undirected_rank_kind <- function(column) {
+  name <- gsub("[^a-z0-9]", "", tolower(column))
+  if (name %in% lisa_unsigned_rank_names()) return("unsigned")
+  if (name %in% lisa_significance_names()) return("significance")
+  "none"
+}
+
+# A DESeq2 likelihood-ratio `stat` is non-negative and has no direction. The
+# column metadata is read through the slot, without a package dependency.
+lisa_deseq_stat_is_lrt <- function(value) {
+  description <- tryCatch({
+    metadata <- methods::slot(value, "elementMetadata")
+    as.character(metadata[["description"]])
+  }, error = function(e) character())
+  note <- description[grepl("statistic", description, ignore.case = TRUE)]
+  length(note) > 0L && any(grepl("LRT|likelihood ratio", note, ignore.case = TRUE))
+}
+
+lisa_deseq_result_frame <- function(value) {
+  frame <- as.data.frame(value)
+  if (lisa_deseq_stat_is_lrt(value)) attr(frame, "lisa_unsigned_columns") <- "stat"
+  frame
+}
+
+lisa_rank_numeric <- function(x) {
+  if (is.factor(x)) x <- as.character(x)
+  if (!is.numeric(x) && !is.character(x)) return(NULL)
+  value <- suppressWarnings(as.numeric(x))
+  if (any(!is.na(x) & is.na(value)) || !any(is.finite(value))) return(NULL)
+  value
+}
+
+# The same numbers in the same rows. A tolerance would hide a different order,
+# a different sign or a broken tie, so there is none.
+lisa_same_ranking <- function(a, b) {
+  known <- !is.na(a)
+  identical(known, !is.na(b)) && all(a[known] == b[known])
+}
+
+# Choose the ranking column. The historical order of signed test statistics is
+# kept; `rank_value`, the canonical output of prepare_lisa_de_input(), is now
+# recognised instead of being passed over in favour of the effect size.
+lisa_select_rank_source <- function(de, declared, logfc_source, padj_source,
+                                    pvalue_source, unsigned = character()) {
+  result <- function(source, selection, alternatives = character(), notes = character()) {
+    list(source = source, selection = selection, alternatives = alternatives, warnings = notes)
+  }
+  reject_unsigned <- function(source, why) {
+    stop("LISA-DE-INPUT-005 rank column '", source, "' ", why,
+      ". It has no direction, so genes that go down would be scored as if they ",
+      "went up. Supply a signed statistic for one comparison and name it with rank_col.",
+      call. = FALSE)
+  }
+  if (!is.null(declared)) {
+    kind <- lisa_undirected_rank_kind(declared)
+    if (kind == "unsigned")
+      reject_unsigned(declared, "is an unsigned F, likelihood-ratio or chi-squared statistic")
+    if (declared %in% unsigned)
+      reject_unsigned(declared, "comes from a DESeq2 likelihood-ratio test")
+    if (kind == "significance" || declared %in% c(padj_source, pvalue_source))
+      reject_unsigned(declared, "is a significance column, not a signed statistic")
+    return(result(declared, "declared"))
+  }
+
+  found <- function(candidates) {
+    index <- match(tolower(candidates), tolower(names(de)))
+    names(de)[unique(index[!is.na(index)])]
+  }
+  signed <- found(lisa_signed_rank_candidates())
+  prepared <- found("rank_value")
+  if (length(signed) && signed[[1L]] %in% unsigned)
+    reject_unsigned(signed[[1L]], "comes from a DESeq2 likelihood-ratio test")
+  values <- lapply(stats::setNames(c(signed, prepared), c(signed, prepared)),
+    function(column) lisa_rank_numeric(de[[column]]))
+
+  if (length(prepared)) {
+    if (!length(signed)) return(result(prepared[[1L]], "prepared_rank_value"))
+    usable <- signed[!vapply(values[signed], is.null, logical(1))]
+    same <- !is.null(values[[prepared[[1L]]]]) && length(usable) &&
+      all(vapply(values[usable], lisa_same_ranking, logical(1), b = values[[prepared[[1L]]]]))
+    if (!same) stop(
+      "LISA-DE-INPUT-014 the table has several possible rankings that are not the same: ",
+      paste(c(prepared[[1L]], signed), collapse = ", "),
+      ". Name the signed statistic to use with rank_col.", call. = FALSE)
+    return(result(signed[[1L]], "standard_statistic", prepared[[1L]]))
+  }
+  if (length(signed)) {
+    first <- values[[signed[[1L]]]]
+    others <- signed[-1L]
+    differ <- others[vapply(others, function(column) !is.null(values[[column]]) &&
+      !is.null(first) && !lisa_same_ranking(first, values[[column]]), logical(1))]
+    notes <- if (length(differ)) paste0(
+      "LISA-DE-INPUT-014 ranking by '", signed[[1L]], "'; the table also has ",
+      paste0("'", differ, "'", collapse = ", "),
+      " with different values. Set rank_col to confirm the statistic.") else character()
+    return(result(signed[[1L]], "standard_statistic", others, notes))
+  }
+  if (!is.na(logfc_source)) return(result(logfc_source, "effect_size_fallback"))
+  stop("Could not infer ranking column. Provide rank_col, or logfc_col plus pvalue_col.", call. = FALSE)
+}
+
+# Compare rank and effect signs over genes where both are finite and nonzero.
+# A one-sided table is legitimate. A ranking without any negative value while
+# some effects are negative (or the reverse) is an unsigned statistic.
+lisa_check_rank_direction <- function(rank, effect, source, selection) {
+  ranked <- is.finite(rank) & rank != 0
+  comparable <- ranked & is.finite(effect) & effect != 0
+  discordant <- comparable & sign(rank) != sign(effect)
+  out <- list(status = "concordant", n_comparable = sum(comparable),
+    n_discordant = sum(discordant), warnings = character())
+  one_sided <- any(ranked) && length(unique(sign(rank[ranked]))) == 1L
+  if (!any(comparable)) {
+    out$status <- if (one_sided) "one_sided_not_verified" else "not_verified_without_effect"
+    if (one_sided) {
+      if (!selection %in% c("declared", "prepared_rank_value")) stop(
+        "LISA-DE-INPUT-015 every value of '", source, "' has the same sign and there is no ",
+        "effect column to check its direction. If it is a signed statistic, declare it with ",
+        "rank_col, or add the effect column.", call. = FALSE)
+      out$warnings <- paste0("LISA-DE-INPUT-015 every value of '", source,
+        "' has the same sign and there is no effect column to check its direction. ",
+        "lisaR uses it as the declared signed ranking.")
+    }
+    return(out)
+  }
+  if (any(discordant) && one_sided) stop(
+    "LISA-DE-INPUT-010 ranking column '", source, "' has values of only one sign, but ",
+    sum(discordant), " of ", sum(comparable), " genes have an effect of the opposite sign. ",
+    "It looks like an unsigned statistic (LRT, F or chi-squared). Supply a signed ",
+    "statistic with rank_col; lisaR does not add signs.", call. = FALSE)
+  if (any(discordant)) {
+    out$status <- "discordant"
+    out$warnings <- paste0("LISA-DE-INPUT-016 the sign of '", source,
+      "' differs from the sign of the effect in ", sum(discordant), " of ", sum(comparable),
+      " genes. Check that both describe the same comparison; NES follows the ranking.")
+  }
+  out
+}
+
+lisa_preflight_ranking <- function(data, declared, analysis_id) {
+  standardized <- tryCatch(
+    standardize_de_table(data, symbol_col = declared$symbol, rank_col = declared$rank,
+      logfc_col = declared$logfc, padj_col = declared$padj, pvalue_col = declared$pvalue,
+      gene_id_col = declared$gene_id),
+    error = function(e) stop(conditionMessage(e), " [analysis_id=", analysis_id, "]", call. = FALSE)
+  )
+  for (note in standardized$rank_mapping$warnings)
+    warning(note, " [analysis_id=", analysis_id, "]", call. = FALSE)
+  standardized
+}
+
+# Audit record of the ranking that enters GSEA. Tied genes keep their input
+# order, so the record states how many scores depend on that order.
+lisa_rank_contract_table <- function(comparison, std, ranks, positive_direction = NULL) {
+  mapping <- std$rank_mapping
+  direction <- if (is.null(positive_direction) || !length(positive_direction) ||
+    is.na(positive_direction[[1L]])) "" else as.character(positive_direction[[1L]])
+  ties <- table(match(ranks, unique(ranks)))
+  ties <- as.integer(ties[ties > 1L])
+  data.frame(
+    analysis_id = as.character(comparison),
+    rank_column = mapping$source,
+    rank_selection = mapping$selection,
+    other_rank_columns = paste(mapping$alternatives, collapse = ";"),
+    positive_direction = direction,
+    sign_check = mapping$sign_check,
+    n_genes_sign_compared = mapping$n_comparable,
+    n_genes_sign_discordant = mapping$n_discordant,
+    n_input_rows = nrow(std$de_raw),
+    n_rows_without_symbol = mapping$n_without_symbol,
+    n_rows_without_rank = mapping$n_without_rank,
+    n_ranked_genes = length(ranks),
+    n_tied_genes = sum(ties),
+    n_tie_groups = length(ties),
+    largest_tie_group = if (length(ties)) max(ties) else 0L,
+    tie_order = "input_row_order",
+    ranking_sha256 = digest::digest(paste(names(ranks), sprintf("%.17g", ranks),
+      sep = "\t", collapse = "\n"), algo = "sha256", serialize = FALSE),
+    stringsAsFactors = FALSE
+  )
 }

@@ -672,8 +672,8 @@ lisa_validate_duplicate_policy <- function(policy, field) {
   value
 }
 
-lisa_preflight_de_table <- function(de_table, profile, evidence_mode, columns = list(), duplicate_policy, file = NULL, warning_action = "warn", ignore_reason = "", resource_genes = NULL, analysis_id = "analysis") {
-  df <- if (is.character(de_table) && length(de_table) == 1) read_lisa_tsv(de_table) else de_table
+lisa_preflight_de_table <- function(de_table, profile, evidence_mode, columns = list(), duplicate_policy, file = NULL, warning_action = "warn", ignore_reason = "", resource_genes = NULL, analysis_id = "analysis", text_columns = character()) {
+  df <- if (is.character(de_table) && length(de_table) == 1) read_lisa_tsv(de_table, text_columns = text_columns) else de_table
   id_col <- columns$id %||% columns$symbol %||% "symbol"
   effect_col <- columns$effect %||% columns$logfc %||% "log2FoldChange"
   significance_col <- columns$significance %||% columns$padj %||% "padj"

@@ -426,9 +426,12 @@
       });
     }
     var skip = document.querySelector(".lisa-shell-skip");
-    if (skip) skip.addEventListener("click", function () {
+    // Move the focus without writing the fragment: evidence pages read the
+    // fragment as the selected category.
+    if (skip) skip.addEventListener("click", function (event) {
       var target = document.getElementById(skip.getAttribute("href").slice(1));
       if (target) {
+        event.preventDefault();
         if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
         target.focus();
       }

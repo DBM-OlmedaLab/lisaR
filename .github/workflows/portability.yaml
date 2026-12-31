@@ -49,6 +49,15 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
           needs: check
+      - name: Use a short canonical temporary directory for R
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        shell: Rscript --vanilla {0}
+        run: |
+          # Leave room for nested report files on Windows and avoid aliases of /var on macOS.
+          root <- if (.Platform$OS.type == "windows") "D:/lt" else tempfile("lt", tmpdir = "/tmp")
+          stopifnot(dir.create(root))
+          root <- normalizePath(root, winslash = "/", mustWork = TRUE)
+          writeLines(paste0(c("TMPDIR", "TMP", "TEMP"), "=", root), Sys.getenv("GITHUB_ENV"))
       - name: Build and install in an isolated library
         shell: Rscript --vanilla {0}
         run: |

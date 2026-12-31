@@ -49,11 +49,25 @@ jobs:
           r-version: release
           use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
+      - name: macOS graphics libraries
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install --cask xquartz
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           # BiocParallel 1.46 uses Boost headers incompatible with BH 1.93 when compiled from source.
-          extra-packages: ${{ runner.os == 'Linux' && 'any::rcmdcheck, BH@1.90.0-1' || 'any::rcmdcheck' }}
+          extra-packages: ${{ runner.os == 'Linux' && 'any::rcmdcheck, BH=url::https://cran.r-project.org/src/contrib/Archive/BH/BH_1.90.0-1.tar.gz' || 'any::rcmdcheck' }}
           needs: check
+      - name: Use a short canonical temporary directory for R
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        shell: Rscript --vanilla {0}
+        run: |
+          # Leave room for nested report files on Windows and avoid aliases of /var on macOS.
+          root <- if (.Platform$OS.type == "windows") "D:/lt" else tempfile("lt", tmpdir = "/tmp")
+          stopifnot(dir.create(root))
+          root <- normalizePath(root, winslash = "/", mustWork = TRUE)
+          writeLines(paste0(c("TMPDIR", "TMP", "TEMP"), "=", root), Sys.getenv("GITHUB_ENV"))
       - uses: r-lib/actions/check-r-package@v2
         with:
           args: 'c("--no-manual")'
